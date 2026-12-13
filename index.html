@@ -2073,11 +2073,14 @@
   }
   .appc-go {
     display: block;
+    width: 100%;
     margin-top: 6px;
     padding: 5px 8px;
+    border: none;
     border-radius: 8px;
     background: rgba(21, 24, 28, 0.88);
     color: #f7f8fa;
+    font-family: inherit;
     font-size: 11px;
     font-weight: 800;
     line-height: 1.45;
@@ -2086,6 +2089,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    cursor: pointer;
     /* 말풍선은 손을 통과시키므로(pointer-events:none) 이 버튼만 직접 받는다 */
     pointer-events: auto;
   }
@@ -2112,6 +2116,117 @@
   }
   .card-preview .appc-code { color: var(--text-muted); opacity: 1; }
   .card-preview .appc-go { background: var(--accent); color: #ffffff; }
+
+  /* ---------- 카드 열기 시트 ---------- */
+  /* 스크립트로 만든 <a href> 는 Pickle 앱에서 열리지 않는다.
+     여기 적힌 고정 <a href>(프리셋 4개)와 고정 prompt: 링크만 실제로 동작한다. */
+  .card-open-sheet { gap: 9px; }
+  .card-open-go {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 46px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 900;
+    line-height: 1.3;
+    text-align: center;
+    text-decoration: none;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .card-open-go:active { opacity: 0.85; }
+  .card-open-go.hidden { display: none; }
+  .card-open-state {
+    padding: 9px 11px;
+    border: 1px dashed var(--gold-border);
+    border-radius: 11px;
+    background: var(--gold-soft);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.45;
+  }
+  .card-open-state.hidden { display: none; }
+  .card-open-fallback {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .card-open-cap {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    color: var(--text-muted);
+  }
+  .card-open-url {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding: 9px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-muted);
+    color: var(--text);
+    font-family: JetBrains Mono, Pretendard, monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.5;
+    outline: none;
+    resize: none;
+    white-space: pre-wrap;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .card-open-copy {
+    appearance: none;
+    width: 100%;
+    min-height: 38px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-muted);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .card-open-copy.done { border-color: var(--accent); color: var(--accent); }
+  .card-open-chat {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 10px;
+    border: 1px dashed var(--gold);
+    border-radius: 11px;
+    background: var(--gold-soft);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 800;
+    text-align: center;
+    text-decoration: none;
+  }
+  .card-open-chat:active { opacity: 0.85; }
+  .card-open-note {
+    margin: 0;
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--text-muted);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .card-open-note b { color: var(--text); }
 
   /* ---------- 아바타 편집기 ---------- */
   .modal {
@@ -4579,6 +4694,35 @@
   </div>
 </div>
 
+<div class="modal" id="cardOpenModal">
+  <div class="modal-back" id="cardOpenBack"></div>
+  <div class="sheet card-open-sheet">
+    <div class="sheet-head">
+      <div>
+        <div class="sheet-title" id="cardOpenTitle">카드 열기</div>
+        <div class="sheet-sub" id="cardOpenSub">앱으로 바로 열거나, 링크를 복사해 대화창에서 열어요</div>
+      </div>
+      <button type="button" class="btn-pill" id="cardOpenClose">닫기</button>
+    </div>
+
+    <!-- 이 파일에 직접 쓴 고정 링크만 Pickle 앱에서 실제로 열립니다. 스크립트로 만든 <a> 는 열리지 않습니다. -->
+    <a class="card-open-go hidden" data-open-for="game-yongho-yuhui" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">🎮 용호유희 열기</a>
+    <a class="card-open-go hidden" data-open-for="mini-app-arcade" href="pickle://mini-app?id=d69b7610-8dbd-4e99-a4c8-443155802c20" target="_blank" rel="noopener">🎮 게임 공유 플랫폼 열기</a>
+    <a class="card-open-go hidden" data-open-for="mini-app-travel-planner" href="pickle://mini-app?id=cb5ad903-4dd3-49af-a761-adb469ee206b" target="_blank" rel="noopener">✈️ 여행 계획 및 비용 열기</a>
+    <a class="card-open-go hidden" data-open-for="mini-app-plan-studio" href="pickle://mini-app?id=ff4c020e-8b98-4077-a961-9170ee1b75e4" target="_blank" rel="noopener">📝 기획안 정리소 열기</a>
+
+    <div class="card-open-state hidden" id="cardOpenState" role="status" aria-live="polite"></div>
+
+    <div class="card-open-fallback">
+      <div class="card-open-cap">링크 복사 · 대화창으로 열기</div>
+      <textarea class="card-open-url" id="cardOpenUrl" rows="2" readonly spellcheck="false" aria-label="카드 링크"></textarea>
+      <button type="button" class="card-open-copy" id="cardOpenCopy">링크 복사</button>
+      <a class="card-open-chat" id="cardOpenPrompt" href="prompt:전용 메신저에서 고른 앱 카드 링크를 대화창에서 열어 줘. (pm_wanted_link)">💬 대화창으로 링크 열기</a>
+      <p class="card-open-note">앱 안에서 링크가 그냥 열리지 않으면 위 문장을 보내 주세요. 고른 링크는 <b>pm_wanted_link</b> 에 저장되고, 제 피클이 그 주소를 열어 드려요.</p>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="gameModal">
   <div class="modal-back" id="gameBack"></div>
   <div class="sheet game-sheet">
@@ -5164,6 +5308,15 @@
   var cardPreviewEl = $("cardPreview");
   var cardErrEl = $("cardErr");
   var cardSendBtn = $("cardSend");
+  var cardOpenModal = $("cardOpenModal");
+  var cardOpenBack = $("cardOpenBack");
+  var cardOpenClose = $("cardOpenClose");
+  var cardOpenTitle = $("cardOpenTitle");
+  var cardOpenSub = $("cardOpenSub");
+  var cardOpenUrl = $("cardOpenUrl");
+  var cardOpenCopy = $("cardOpenCopy");
+  var cardOpenPrompt = $("cardOpenPrompt");
+  var cardOpenState = $("cardOpenState");
   var avatarModal = $("avatarModal");
   var avatarBack = $("avatarBack");
   var avatarClose = $("avatarClose");
@@ -5935,7 +6088,8 @@
       gamePlayLink.textContent = clean.label;
     }
     if (gameUrl) gameUrl.value = clean.url;
-    if (buildPromptLink) buildPromptLink.setAttribute("href", footerPromptHref(clean));
+    // 주의: #buildPromptLink 의 href 는 index.html 에 직접 쓴 고정 prompt: 링크그대로 둔다.
+    // 스크립트로 href 를 바꾸면 Pickle 앱에서 그 링크가 열리지 않는다.
     if (footPreview && !footModalOpen()) {
       footPreview.textContent = clean.label;
       footPreview.setAttribute("title", clean.url);
@@ -7767,14 +7921,17 @@
       wrap.appendChild(sumEl);
     }
     if (card.action_url) {
-      var go = document.createElement("a");
+      // <a href> 를 스크립트로 만들면 Pickle 앱에서 열리지 않는다.
+      // 그래서 이 버튼은 '열기 시트'만 연다 — 실제로 열리는 것은 index.html 에 직접 쓴
+      // 고정 <a href>(프리셋 4개) 또는 고정 prompt: 링크다.
+      var go = document.createElement("button");
+      go.type = "button";
       go.className = "appc-go";
-      go.href = card.action_url;
-      go.target = "_blank";
-      go.rel = "noopener noreferrer";
       go.textContent = (opts.label || card.action_label || meta.action) + " ›";
-      // 말풍선·대화내역 줄의 자기 클릭(다음 대화·닫기)을 받지 않게 한다
-      go.addEventListener("click", function (e) { e.stopPropagation(); });
+      go.addEventListener("click", function (e) {
+        e.stopPropagation();
+        openCardSheet(card);
+      });
       wrap.appendChild(go);
     }
     return wrap;
@@ -10629,6 +10786,81 @@
     maybeMarkActiveRead();
   }
 
+  // ---------- 카드 열기 시트 ----------
+  // Pickle 미니앱에서 실제로 열리는 링크는 index.html 에 직접 쓴 고정 <a href> 뿐이다.
+  // 스크립트가 만든 <a href>(카드의 동적 주소)는 눌러도 열리지 않으므로, 카드 버튼은
+  // 이 시트를 열고 시트가 고정 링크(프리셋 4개) · 고정 prompt: 링크 · 복사 상자를 내민다.
+  var currentOpenCard = null;
+  var WANTED_LINK_KEY = "pm_wanted_link";
+
+  function saveWantedLink(card) {
+    if (!card) return;
+    try {
+      localStorage.setItem(WANTED_LINK_KEY, JSON.stringify({
+        title: card.title,
+        url: card.action_url || "",
+        category: card.category || "",
+        code: card.code || "",
+        at: Date.now()
+      }));
+    } catch (e) {}
+  }
+
+  function openCardSheet(card) {
+    card = validCard(card);
+    if (!card || !cardOpenModal) return;
+    currentOpenCard = card;
+    var meta = cardMetaOf(card.category);
+    if (cardOpenTitle) cardOpenTitle.textContent = meta.badge + " · " + card.title;
+    var matched = null;
+    Array.prototype.forEach.call(cardOpenModal.querySelectorAll(".card-open-go"), function (a) {
+      var hit = !!card.action_url && a.getAttribute("href") === card.action_url;
+      a.classList.toggle("hidden", !hit);
+      if (hit) matched = a;
+    });
+    if (cardOpenUrl) cardOpenUrl.value = card.action_url || "";
+    if (cardOpenSub) {
+      cardOpenSub.textContent = matched
+        ? "아래 버튼은 이 앱에 미리 박아 둔 고정 링크예요 — 눌러서 바로 열 수 있어요"
+        : "고정 링크가 없는 주소라, 링크를 복사해 대화창으로 보내는 길을 함께 열어 둬요";
+    }
+    if (cardOpenState) {
+      cardOpenState.textContent = matched
+        ? ""
+        : "이 주소는 카드에만 담긴 링크예요. 아래 '링크 복사'나 '💬 대화창으로 링크 열기'로 열어요.";
+      cardOpenState.classList.toggle("hidden", !!matched);
+    }
+    if (cardOpenCopy) {
+      cardOpenCopy.textContent = "링크 복사";
+      cardOpenCopy.classList.remove("done");
+    }
+    saveWantedLink(card);
+    cardOpenModal.classList.add("open");
+  }
+
+  function closeCardSheet() {
+    if (cardOpenModal) cardOpenModal.classList.remove("open");
+  }
+
+  // 클립보드는 안 되는 화면이 많아, 항상 링크를 골라 주고 되는 화면에서만 조용히 시도한다.
+  function copyOpenCardUrl() {
+    var text = (cardOpenUrl && cardOpenUrl.value) || "";
+    if (!text) return;
+    try { cardOpenUrl.focus(); cardOpenUrl.select(); cardOpenUrl.setSelectionRange(0, text.length); } catch (e) {}
+    var done = function () {
+      if (!cardOpenCopy) return;
+      cardOpenCopy.textContent = "✅ 골랐어요 · 복사해서 붙여넣기";
+      cardOpenCopy.classList.add("done");
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        navigator.clipboard.writeText(text).then(done, done);
+        return;
+      } catch (e) {}
+    }
+    done();
+  }
+
   // ---------- 이벤트 ----------
   myNameBtn.addEventListener("click", function () {
     if (viewerBlocked(VIEWER_SAVE_MSG)) return;
@@ -10744,6 +10976,12 @@
   if (appCardBack) appCardBack.addEventListener("click", closeAppCard);
   if (appCardClose) appCardClose.addEventListener("click", closeAppCard);
   if (cardSendBtn) cardSendBtn.addEventListener("click", sendAppCard);
+  // 카드 열기 시트
+  if (cardOpenBack) cardOpenBack.addEventListener("click", closeCardSheet);
+  if (cardOpenClose) cardOpenClose.addEventListener("click", closeCardSheet);
+  if (cardOpenCopy) cardOpenCopy.addEventListener("click", copyOpenCardUrl);
+  if (cardOpenUrl) cardOpenUrl.addEventListener("focus", function () { try { cardOpenUrl.select(); } catch (e) {} });
+  if (cardOpenPrompt) cardOpenPrompt.addEventListener("click", function () { saveWantedLink(currentOpenCard); });
   if (cardTabsEl) {
     Array.prototype.forEach.call(cardTabsEl.querySelectorAll(".kind-chip"), function (chip) {
       chip.addEventListener("click", function () {
