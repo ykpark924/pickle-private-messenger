@@ -1,0 +1,1547 @@
+import base64
+import io
+import json
+import os
+import re
+import sqlite3
+import time
+import uuid
+import zipfile
+import zlib
+from pathlib import Path
+
+from flask import Flask, Response, jsonify, request
+
+app = Flask(__name__)
+
+DATA_DIR = os.environ.get("DATA_DIR", ".")
+DB_PATH = os.path.join(DATA_DIR, "messenger.db")
+
+# --- 미니룸 설정 -----------------------------------------------------------
+# 지금은 용쟁호투 5-4 감옥 타일맵만 임시 테마로 쓴다. (명상의 방 테마는 준비 중)
+THEME_ID = "prison-5-4"
+THEME_LABEL = "임시 테마 · 용쟁호투 5-4 감옥"
+THEME_IDS = (THEME_ID,)
+
+# 화면이 새 버전을 알아채는 데 쓰는 버전 문자열. 페이지를 고쳐 배포할 때마다 올린다.
+APP_VERSION = "2026.12.13-r15"
+
+# --- 하단 고정 링크 ---------------------------------------------------------
+# 메인 화면 맨 아래(입력줄 아래)에 늘 보이는 링크. 만든 사람(owner)이 앱 안에서 문구·주소를
+# 바꾸고, 바뀐 값은 app_meta 에 남아 함께 쓰는 사람과 보기 전용 화면에도 그대로 보인다.
+# 자체 빌드(.zip)를 만들 때는 이 값이 상자 안 페이지·서버 코드에 함께 구워진다.
+FOOTER_META_KEY = "footer_link_json"
+FOOTER_LABEL_MAX = 80
+FOOTER_URL_MAX = 300
+FOOTER_URL_RE = re.compile(r"^https://[^\s<>\"']+$")
+# 자체 빌드 상자의 기본값. api/bundle 이 배포 시점의 설정값으로 이 줄을 바꿔 넣는다.
+DEFAULT_FOOTER_LINK = {"label": "🎮 제작자가 만든 용호유희도 플레이 해보기", "url": "https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/"}  # @footer-link
+
+AVATAR_SIZES = (12, 16)
+PALETTE_MAX = 16
+AVATAR_MAX_LEN = 16384
+
+# 메시지에 얹는 표정. 아바타 우상단 배지로 보인다. None 이면 이모션 없음.
+EMOTIONS = ("happy", "sad", "angry", "surprised", "love")
+
+PROP_TYPES = ("gate", "torch", "bench", "scroll", "crate", "straw", "bucket")
+PROP_LIMIT = 40
+
+# --- 방 코드(초대 코드) ----------------------------------------------------
+# 0/O, 1/I 처럼 헷갈리는 글자를 뺀 32자. 6자리면 10억 가지가 넘는다.
+INVITE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+INVITE_LEN = 6
+DEFAULT_ROOM_LABEL = "내 대화방"
+
+DEFAULT_PROPS = [
+    {"type": "torch", "x": 0.24, "y": 0.735, "s": 1, "f": 0},
+    {"type": "bench", "x": 0.62, "y": 0.86, "s": 1, "f": 0},
+    {"type": "straw", "x": 0.34, "y": 0.83, "s": 1, "f": 0},
+    {"type": "crate", "x": 0.46, "y": 0.905, "s": 1, "f": 1},
+    {"type": "scroll", "x": 0.73, "y": 0.8, "s": 1, "f": 0},
+]
+
+HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def clamp01(v):
+    if v < 0.0:
+        return 0.0
+    if v > 1.0:
+        return 1.0
+    return v
+
+
+def default_props_json():
+    return json.dumps(DEFAULT_PROPS, separators=(",", ":"), ensure_ascii=False)
+
+
+def ensure_column(conn, table, column, decl):
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table).fetchall()]
+    if column in cols:
+        return
+    try:
+        conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, column, decl))
+    except sqlite3.OperationalError:
+        pass
+
+
+def get_db():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS rooms (
+            room_id TEXT PRIMARY KEY,
+            label TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_prefs (
+            user_id TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL DEFAULT ''
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            room_id TEXT NOT NULL,
+            sender_id TEXT NOT NULL,
+            sender_role TEXT NOT NULL,
+            sender_name TEXT NOT NULL,
+            text TEXT NOT NULL,
+            client_msg_id TEXT UNIQUE,
+            created_at INTEGER NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_messages_room_id ON messages(room_id, id)"
+    )
+    # --- 미니룸(방 꾸미기) 저장 -------------------------------------------
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS room_spaces (
+            room_id TEXT PRIMARY KEY,
+            theme_id TEXT NOT NULL DEFAULT 'prison-5-4',
+            room_title TEXT NOT NULL DEFAULT '',
+            notice TEXT NOT NULL DEFAULT '',
+            props_json TEXT NOT NULL DEFAULT '[]',
+            updated_at INTEGER NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS room_avatars (
+            room_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            x REAL NOT NULL DEFAULT 0.5,
+            y REAL NOT NULL DEFAULT 0.86,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (room_id, user_id)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS app_meta (
+            k TEXT PRIMARY KEY,
+            v TEXT NOT NULL DEFAULT ''
+        )
+        """
+    )
+    # --- 안 읽은 대화 표시: 사람마다 방별로 마지막으로 읽은 메시지 id ----------
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS room_reads (
+            user_id TEXT NOT NULL,
+            room_id TEXT NOT NULL,
+            last_read_msg_id INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, room_id)
+        )
+        """
+    )
+    ensure_column(conn, "user_prefs", "avatar_data", "TEXT NOT NULL DEFAULT ''")
+    ensure_column(conn, "user_prefs", "updated_at", "INTEGER NOT NULL DEFAULT 0")
+    # 대화를 보낸 시점의 두 사람 위치(말풍선·아바타 위치 복원용). 기존 행은 빈 문자열로 남는다.
+    ensure_column(conn, "messages", "positions_json", "TEXT NOT NULL DEFAULT ''")
+    # 누가 보냈는지 user_id로도 남긴다. 기존 행은 빈 값이므로 아래에서 sender_id로 한 번 채운다.
+    ensure_column(conn, "messages", "sender_user_id", "TEXT NOT NULL DEFAULT ''")
+    # 메시지에 얹은 표정(happy/sad/angry/surprised/love). 기존 행은 NULL(이모션 없음).
+    ensure_column(conn, "messages", "emotion", "TEXT")
+
+    # --- 방 코드 확장 (기존 방은 host_user_id = '' 로 남아 예전 그대로 동작) ---
+    ensure_column(conn, "rooms", "host_user_id", "TEXT NOT NULL DEFAULT ''")
+    ensure_column(conn, "rooms", "guest_user_id", "TEXT NOT NULL DEFAULT ''")
+    ensure_column(conn, "rooms", "invite_code", "TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_rooms_invite_code ON rooms(invite_code)"
+    )
+
+    # 한 번만: 예전 메시지의 sender_user_id를 sender_id 값으로 채운다.
+    if meta_value(conn, "migr_sender_uid") != "1":
+        try:
+            conn.execute(
+                "UPDATE messages SET sender_user_id = sender_id "
+                "WHERE COALESCE(sender_user_id, '') = '' AND COALESCE(sender_id, '') != ''"
+            )
+            conn.execute(
+                "INSERT INTO app_meta (k, v) VALUES ('migr_sender_uid', '1') "
+                "ON CONFLICT(k) DO UPDATE SET v = excluded.v"
+            )
+        except sqlite3.OperationalError:
+            pass
+
+    # 한 번만: 이미 쌓인 대화는 '읽은 상태'로 시작한다.
+    # (이 기능이 없던 때의 대화 19건이 갑자기 전부 안 읽음으로 뜨지 않도록)
+    if meta_value(conn, "migr_room_reads") != "1":
+        try:
+            seed_room_reads(conn)
+        except sqlite3.OperationalError:
+            pass
+    conn.commit()
+    return conn
+
+
+def get_caller():
+    user_id = (request.headers.get("X-User") or "").strip() or "local-owner"
+    role = (request.headers.get("X-User-Role") or "").strip().lower()
+    if role not in ("owner", "member"):
+        role = "owner"
+    return user_id, role
+
+
+# --- 아바타(표준 12x12 픽셀 그리드) 검증 -----------------------------------
+def normalize_avatar(raw):
+    """빈 문자열이면 아바타 없음. 아니면 압축 JSON 문자열로 정규화해 돌려준다."""
+    if raw is None:
+        raise ValueError("아바타 데이터가 없습니다.")
+    if not isinstance(raw, str):
+        raise ValueError("아바타 형식이 올바르지 않습니다.")
+    raw = raw.strip()
+    if raw == "":
+        return ""
+    if len(raw) > AVATAR_MAX_LEN:
+        raise ValueError("아바타가 너무 큽니다. (16KB 이하)")
+    try:
+        obj = json.loads(raw)
+    except Exception:
+        raise ValueError("아바타 데이터를 읽을 수 없습니다.")
+    if not isinstance(obj, dict):
+        raise ValueError("아바타 형식이 올바르지 않습니다.")
+    try:
+        size = int(obj.get("s") or 12)
+    except Exception:
+        raise ValueError("아바타 크기가 올바르지 않습니다.")
+    if size not in AVATAR_SIZES:
+        raise ValueError("아바타는 12x12 또는 16x16 규격이어야 합니다.")
+
+    raw_pal = obj.get("p")
+    if not isinstance(raw_pal, list) or len(raw_pal) > PALETTE_MAX:
+        raise ValueError("색상 팔레트가 올바르지 않습니다.")
+    palette = []
+    for color in raw_pal:
+        if color is None:
+            palette.append(None)
+        elif isinstance(color, str) and HEX6.match(color):
+            palette.append(color.lower())
+        else:
+            raise ValueError("색상 값이 올바르지 않습니다.")
+
+    raw_grid = obj.get("g")
+    if not isinstance(raw_grid, list) or len(raw_grid) != size:
+        raise ValueError("아바타 격자 크기가 올바르지 않습니다.")
+    rows = []
+    for row in raw_grid:
+        if not isinstance(row, str) or len(row) != size:
+            raise ValueError("아바타 격자 크기가 올바르지 않습니다.")
+        for ch in row:
+            if ch not in "0123456789abcdef":
+                raise ValueError("도트 값을 읽을 수 없습니다.")
+            if ch != "0" and int(ch, 16) >= len(palette):
+                raise ValueError("팔레트에 없는 색상을 쓰고 있습니다.")
+        rows.append(row.lower())
+
+    return json.dumps(
+        {"v": 1, "s": size, "p": palette, "g": rows},
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+
+
+def normalize_props(raw):
+    if not isinstance(raw, list):
+        raise ValueError("소품 목록이 올바르지 않습니다.")
+    if len(raw) > PROP_LIMIT:
+        raise ValueError("소품은 %d개까지 놓을 수 있습니다." % PROP_LIMIT)
+    out = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        ptype = item.get("type")
+        if ptype not in PROP_TYPES:
+            continue
+        try:
+            x = clamp01(float(item.get("x")))
+            y = clamp01(float(item.get("y")))
+        except (TypeError, ValueError):
+            continue
+        try:
+            scale = float(item.get("s") or 1)
+        except (TypeError, ValueError):
+            scale = 1.0
+        scale = min(2.0, max(0.6, scale))
+        flip = 1 if item.get("f") else 0
+        out.append(
+            {
+                "type": ptype,
+                "x": round(x, 4),
+                "y": round(y, 4),
+                "s": round(scale, 2),
+                "f": flip,
+            }
+        )
+    return json.dumps(out, separators=(",", ":"), ensure_ascii=False)
+
+
+def ensure_space(conn, space_key, now):
+    row = conn.execute(
+        "SELECT room_id, theme_id, room_title, notice, props_json, updated_at FROM room_spaces WHERE room_id = ?",
+        (space_key,),
+    ).fetchone()
+    if row is not None:
+        return row
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO room_spaces (room_id, theme_id, room_title, notice, props_json, updated_at)
+        VALUES (?, ?, '', '', ?, ?)
+        """,
+        (space_key, THEME_ID, default_props_json(), now),
+    )
+    conn.commit()
+    return conn.execute(
+        "SELECT room_id, theme_id, room_title, notice, props_json, updated_at FROM room_spaces WHERE room_id = ?",
+        (space_key,),
+    ).fetchone()
+
+
+def space_payload(row):
+    props = []
+    if row is not None:
+        try:
+            loaded = json.loads(row["props_json"] or "[]")
+            if isinstance(loaded, list):
+                props = loaded
+        except Exception:
+            props = []
+    theme_id = (row["theme_id"] if row is not None else THEME_ID) or THEME_ID
+    if theme_id not in THEME_IDS:
+        theme_id = THEME_ID
+    return {
+        "theme_id": theme_id,
+        "theme_label": THEME_LABEL,
+        "room_title": ((row["room_title"] if row is not None else "") or ""),
+        "notice": ((row["notice"] if row is not None else "") or ""),
+        "props": props,
+        "updated_at": (int(row["updated_at"]) if row is not None else 0),
+    }
+
+
+def remember_owner(conn, user_id, name):
+    conn.execute(
+        "INSERT INTO app_meta (k, v) VALUES ('owner_user', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+        (user_id,),
+    )
+    if name:
+        conn.execute(
+            "INSERT INTO app_meta (k, v) VALUES ('owner_name', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+            (name,),
+        )
+
+
+def meta_value(conn, key):
+    row = conn.execute("SELECT v FROM app_meta WHERE k = ?", (key,)).fetchone()
+    return (row["v"] if row else "") or ""
+
+
+# --- 하단 고정 링크 값 -------------------------------------------------------
+def clean_footer_link(raw_label, raw_url):
+    """저장할 하단 링크로 다듬는다. 잘못된 값이면 ValueError(한국어 안내)."""
+    label = raw_label if isinstance(raw_label, str) else ""
+    url = raw_url if isinstance(raw_url, str) else ""
+    label = " ".join(label.split())
+    url = url.strip()
+    if not label:
+        raise ValueError("표시 문구를 입력해 주세요.")
+    if len(label) > FOOTER_LABEL_MAX:
+        raise ValueError("표시 문구는 %d자까지 넣을 수 있어요." % FOOTER_LABEL_MAX)
+    if not url:
+        raise ValueError("링크 주소를 입력해 주세요.")
+    if len(url) > FOOTER_URL_MAX:
+        raise ValueError("링크 주소는 %d자까지 넣을 수 있어요." % FOOTER_URL_MAX)
+    if not FOOTER_URL_RE.match(url):
+        raise ValueError("링크 주소는 https:// 로 시작하는 주소여야 해요.")
+    return {"label": label, "url": url}
+
+
+def footer_link_from_meta(conn):
+    """지금 설정된 하단 링크. 저장한 값이 없거나 깨졌으면 기본값을 돌려준다."""
+    raw = meta_value(conn, FOOTER_META_KEY)
+    if raw:
+        try:
+            obj = json.loads(raw)
+            return clean_footer_link(obj.get("label"), obj.get("url"))
+        except Exception:  # noqa: BLE001
+            pass
+    return dict(DEFAULT_FOOTER_LINK)
+
+
+def footer_link_for_request():
+    """이 요청에 보여 줄 하단 링크 (api/load · api/state 공통)."""
+    conn = get_db()
+    try:
+        return footer_link_from_meta(conn)
+    finally:
+        conn.close()
+
+
+# --- 읽음 상태 ---------------------------------------------------------------
+def room_participants(conn, row, owner_id):
+    """그 방에 있는 사람들의 user_id. 같은 방의 두 사람에게만 읽음 상태를 만든다."""
+    host = row["host_user_id"] or ""
+    if host:
+        people = [host, row["guest_user_id"] or ""]
+    else:
+        # 기존 방: room_id가 초대받은 사람, owner_user가 방장
+        people = [row["room_id"], owner_id or meta_value(conn, "owner_user")]
+    out = []
+    for uid in people:
+        if uid and uid not in out:
+            out.append(uid)
+    return out
+
+
+def seed_room_reads(conn, owner_fallback=""):
+    """처음 한 번: 지금 있는 방들의 대화를 이미 읽은 것으로 맞춰 둔다.
+
+    이미 있는 행은 건드리지 않으므로(INSERT OR IGNORE) 몇 번을 돌아도 읽음 위치가
+    뒤로 가지 않고, 새로 생기는 방·새로 입장하는 사람은 0(전부 안 읽음)에서 시작한다.
+    기존 방의 방장 id를 아직 모르면 표시를 남기지 않고 다음 요청에서 다시 시도한다.
+    """
+    if meta_value(conn, "migr_room_reads") == "1":
+        return
+    any_msg = conn.execute("SELECT COALESCE(MAX(id), 0) AS m FROM messages").fetchone()["m"]
+    if int(any_msg or 0) <= 0:
+        conn.execute(
+            "INSERT INTO app_meta (k, v) VALUES ('migr_room_reads', '1') "
+            "ON CONFLICT(k) DO UPDATE SET v = excluded.v"
+        )
+        conn.commit()
+        return
+
+    now = str(now_ms())
+    owner_id = meta_value(conn, "owner_user") or (owner_fallback or "")
+    complete = True
+    for r in conn.execute("SELECT " + ROOM_COLS + " FROM rooms").fetchall():
+        if not (r["host_user_id"] or "") and not owner_id:
+            complete = False
+        last = conn.execute(
+            "SELECT COALESCE(MAX(id), 0) AS m FROM messages WHERE room_id = ?",
+            (r["room_id"],),
+        ).fetchone()["m"]
+        for uid in room_participants(conn, r, owner_id):
+            conn.execute(
+                "INSERT OR IGNORE INTO room_reads (user_id, room_id, last_read_msg_id, updated_at) "
+                "VALUES (?, ?, ?, ?)",
+                (uid, r["room_id"], int(last or 0), now),
+            )
+    if complete:
+        conn.execute(
+            "INSERT INTO app_meta (k, v) VALUES ('migr_room_reads', '1') "
+            "ON CONFLICT(k) DO UPDATE SET v = excluded.v"
+        )
+    conn.commit()
+
+
+def read_cursor(conn, user_id, room_id):
+    """이 사람이 이 방에서 마지막으로 읽은 메시지 id. 없으면 0(전부 안 읽음)."""
+    row = conn.execute(
+        "SELECT last_read_msg_id FROM room_reads WHERE user_id = ? AND room_id = ?",
+        (user_id, room_id),
+    ).fetchone()
+    return int(row["last_read_msg_id"] or 0) if row is not None else 0
+
+
+def unread_count(conn, room_id, user_id, cursor=None):
+    """내가 아직 안 읽은, 상대가 보낸 말의 수."""
+    if cursor is None:
+        cursor = read_cursor(conn, user_id, room_id)
+    row = conn.execute(
+        """
+        SELECT COUNT(*) AS c FROM messages
+        WHERE room_id = ? AND id > ?
+          AND COALESCE(NULLIF(sender_user_id, ''), sender_id, '') != ?
+        """,
+        (room_id, int(cursor or 0), user_id),
+    ).fetchone()
+    return int(row["c"] or 0) if row is not None else 0
+
+
+def store_read(conn, user_id, room_id, msg_id, now):
+    """읽음 위치는 뒤로 가지 않는다: 지금 값과 새 값 중 큰 쪽으로 저장."""
+    msg_id = max(0, int(msg_id or 0))
+    conn.execute(
+        """
+        INSERT INTO room_reads (user_id, room_id, last_read_msg_id, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id, room_id) DO UPDATE SET
+            last_read_msg_id = MAX(room_reads.last_read_msg_id, excluded.last_read_msg_id),
+            updated_at = excluded.updated_at
+        """,
+        (user_id, room_id, msg_id, str(now)),
+    )
+    return read_cursor(conn, user_id, room_id)
+
+
+# --- 방 종류·권한 -----------------------------------------------------------
+# 기존 방: host_user_id == ''  (예전처럼 방 주인(owner) ↔ room_id(초대받은 사람) 1:1)
+# 새 방  : host_user_id != ''  (누구나 만든 방, 6자리 코드로 한 사람이 입장)
+ROOM_COLS = "room_id, label, created_at, updated_at, host_user_id, guest_user_id, invite_code"
+
+
+def room_row(conn, room_id):
+    if not room_id:
+        return None
+    return conn.execute(
+        "SELECT " + ROOM_COLS + " FROM rooms WHERE room_id = ?", (room_id,)
+    ).fetchone()
+
+
+def is_new_room(row):
+    return bool(row is not None and (row["host_user_id"] or ""))
+
+
+def can_access_room(row, caller_id, caller_role):
+    """이 사람이 그 방에 들어갈 수 있는가. 남의 방은 절대 열리지 않는다."""
+    if row is None:
+        return False
+    host = row["host_user_id"] or ""
+    if host:
+        return caller_id == host or caller_id == (row["guest_user_id"] or "")
+    if row["room_id"] == caller_id:
+        return True
+    return caller_role == "owner"
+
+
+def space_key_for(row):
+    """새 방은 방장의 개인 공간 위에서 대화한다. 기존 방은 방마다 공간 그대로."""
+    if is_new_room(row):
+        return "space:" + (row["host_user_id"] or "")
+    return row["room_id"]
+
+
+def pref_of(conn, user_id):
+    if not user_id:
+        return None
+    return conn.execute(
+        "SELECT display_name, avatar_data FROM user_prefs WHERE user_id = ?", (user_id,)
+    ).fetchone()
+
+
+def person_pairs(conn, row, caller_id, caller_role):
+    """(역할키, user_id) 두 사람. 새 방은 host/guest, 기존 방은 member/owner."""
+    host = row["host_user_id"] or ""
+    if host:
+        return [("host", host), ("guest", row["guest_user_id"] or "")]
+    if caller_role == "member":
+        return [("member", caller_id), ("owner", meta_value(conn, "owner_user"))]
+    return [("member", row["room_id"]), ("owner", caller_id)]
+
+
+def room_people(conn, row, caller_id, caller_role):
+    """방 안의 두 사람의 이름/아바타/위치. is_me로 내 캐릭터를 구분한다."""
+    room_id = row["room_id"]
+    positions = {}
+    for r in conn.execute(
+        "SELECT user_id, x, y, updated_at FROM room_avatars WHERE room_id = ?", (room_id,)
+    ).fetchall():
+        positions[r["user_id"]] = r
+
+    host = row["host_user_id"] or ""
+    people = []
+    for person_role, uid in person_pairs(conn, row, caller_id, caller_role):
+        if not uid:
+            continue
+        pref = pref_of(conn, uid)
+        name = ((pref["display_name"] if pref else "") or "").strip()
+        is_me = (uid == caller_id)
+        if not name:
+            if is_me:
+                name = "나"
+            elif host:
+                name = "방장" if person_role == "host" else "초대받은 사람"
+            elif person_role == "member":
+                name = "방 주인"
+            else:
+                name = meta_value(conn, "owner_name") or "초대한 사람"
+        avatar = ((pref["avatar_data"] if pref else "") or "")
+        pos = positions.get(uid)
+        mx, my = DEFAULT_SPOTS.get(person_role, (0.5, 0.86))
+        people.append(
+            {
+                "role": person_role,
+                "user_id": uid,
+                "is_me": is_me,
+                "name": name[:24],
+                "avatar": avatar,
+                "x": round(float(pos["x"]), 4) if pos is not None else mx,
+                "y": round(float(pos["y"]), 4) if pos is not None else my,
+                "updated_at": int(pos["updated_at"]) if pos is not None else 0,
+            }
+        )
+    return people
+
+
+def room_exists(conn, room_id):
+    row = conn.execute("SELECT room_id FROM rooms WHERE room_id = ?", (room_id,)).fetchone()
+    return row is not None
+
+
+# 아바타를 한 번도 움직이지 않았을 때의 기본 자리 (index.html과 같은 값)
+DEFAULT_SPOTS = {
+    "member": (0.64, 0.88),
+    "owner": (0.36, 0.84),
+    "guest": (0.64, 0.88),
+    "host": (0.36, 0.84),
+}
+
+
+def snapshot_positions(conn, row, caller_id, caller_role):
+    """메시지를 보낸 시점의 두 사람 위치를 저장할 형태로 만든다."""
+    out = {}
+    for key, uid in person_pairs(conn, row, caller_id, caller_role):
+        if not uid:
+            continue
+        pos = conn.execute(
+            "SELECT x, y FROM room_avatars WHERE room_id = ? AND user_id = ?",
+            (row["room_id"], uid),
+        ).fetchone()
+        if pos is not None:
+            out[key] = {"x": round(float(pos["x"]), 4), "y": round(float(pos["y"]), 4)}
+        else:
+            dx, dy = DEFAULT_SPOTS.get(key, (0.5, 0.86))
+            out[key] = {"x": dx, "y": dy}
+    return out
+
+
+def message_payload(row):
+    """메시지 한 건을 응답 형태로 바꾼다. positions_json은 positions 객체가 된다."""
+    item = dict(row)
+    raw = item.pop("positions_json", "") or ""
+    positions = None
+    if raw:
+        try:
+            loaded = json.loads(raw)
+        except Exception:
+            loaded = None
+        if isinstance(loaded, dict) and loaded:
+            positions = loaded
+    item["positions"] = positions
+    if not item.get("sender_user_id"):
+        item["sender_user_id"] = item.get("sender_id") or ""
+    raw_emotion = item.get("emotion")
+    item["emotion"] = raw_emotion if raw_emotion in EMOTIONS else None
+    item.pop("sender_id", None)
+    return item
+
+
+def room_item(conn, row, caller_id, caller_role, my_avatar):
+    """방 목록 한 줄. 내가 상대를 알아보기 좋게 상대 이름·아바타를 붙인다."""
+    room_id = row["room_id"]
+    host = row["host_user_id"] or ""
+    guest = row["guest_user_id"] or ""
+    msg_row = conn.execute(
+        "SELECT COUNT(*) AS c FROM messages WHERE room_id = ?", (room_id,)
+    ).fetchone()
+    msg_count = int(msg_row["c"]) if msg_row else 0
+
+    label = (row["label"] or "").strip()
+    avatar_data = ""
+    peer_name = ""
+    is_host = False
+    if host:
+        is_host = (caller_id == host)
+        peer_id = guest if is_host else host
+        if peer_id:
+            peer = pref_of(conn, peer_id)
+            peer_name = ((peer["display_name"] if peer else "") or "").strip()
+            avatar_data = ((peer["avatar_data"] if peer else "") or "")
+        if peer_name:
+            label = peer_name
+        elif not label:
+            label = DEFAULT_ROOM_LABEL
+    else:
+        if caller_role == "member":
+            avatar_data = my_avatar or ""
+        else:
+            peer = pref_of(conn, room_id)
+            avatar_data = ((peer["avatar_data"] if peer else "") or "")
+        if not label:
+            label = "대화방"
+
+    last_read = read_cursor(conn, caller_id, room_id)
+    return {
+        "room_id": room_id,
+        "label": label[:24],
+        "updated_at": int(row["updated_at"] or 0),
+        "created_at": int(row["created_at"] or 0),
+        "msg_count": msg_count,
+        "unread_count": unread_count(conn, room_id, caller_id, last_read),
+        "last_read_msg_id": last_read,
+        "avatar_data": avatar_data,
+        "is_new": bool(host),
+        "is_host": is_host,
+        "invite_code": (row["invite_code"] or ""),
+        "guest_joined": bool(guest),
+    }
+
+
+def resolve_room(conn, body_room_id, caller_id, caller_role):
+    """요청이 가리키는 방을 권한 안에서 찾는다. 없거나 남의 방이면 None."""
+    room_id = (body_room_id or "").strip()
+    if room_id:
+        row = room_row(conn, room_id)
+        return row if can_access_room(row, caller_id, caller_role) else None
+    if caller_role == "member":
+        row = room_row(conn, caller_id)
+        return row if row is not None else None
+    return None
+
+
+def new_invite_code(conn):
+    for _ in range(40):
+        code = "".join(
+            INVITE_CHARS[b % len(INVITE_CHARS)] for b in os.urandom(INVITE_LEN)
+        )
+        dup = conn.execute(
+            "SELECT 1 FROM rooms WHERE invite_code = ? LIMIT 1", (code,)
+        ).fetchone()
+        if not dup:
+            return code
+    # 극히 드문 경우: uuid 조각으로 대신한다
+    return uuid.uuid4().hex[:INVITE_LEN].upper()
+
+
+@app.get("/api/load")
+def load():
+    """가벼운 확인용. 여기에도 하단 링크를 담아 밖에서 지금 값을 엿볼 수 있게 한다."""
+    _user_id, role = get_caller()
+    return jsonify(
+        ok=True,
+        theme={"id": THEME_ID, "label": THEME_LABEL},
+        app_version=APP_VERSION,
+        bundle=BUNDLE_NAME,
+        footer_link=footer_link_for_request(),
+        is_owner=(role == "owner"),
+    )
+
+
+# --- 자체 빌드 패키지 -------------------------------------------------------
+# 이 미니앱의 소스(index.html · app.py · assets/)를 zip 한 개로 담아 준다.
+# 받은 사람이 자기 피클 채팅에 이 파일을 올리면 같은 메신저를 자기 계정에 다시 만든다.
+#
+# 이 플랫폼은 백엔드 실행 폴더에 app.py(와 다른 .py)만 넣고 페이지·그림은 넣지 않는다.
+# 그래서 ① 실행 폴더에 원본이 있으면 그것을 담고(로컬·시험 환경),
+#           ② 없으면 bundle_source.py 에 담아 둔 배포본 사본(base64(zlib))으로 담는다.
+# 사본은 tools/build_pm_bundle_source.py 가 만들며, 페이지를 고치면 다시 돌린다.
+BUNDLE_NAME = "private-messenger.zip"
+BUNDLE_PAGE = "index.html"
+BUNDLE_FILES = (BUNDLE_PAGE, "app.py")
+BUNDLE_DIRS = ("assets",)
+# 대화·기록이 든 파일, 캐시, 시험 코드, 숨김 파일은 절대 상자에 넣지 않는다.
+BUNDLE_SKIP_DIRS = ("__pycache__", "tests", "test")
+BUNDLE_SKIP_EXT = (
+    ".db",
+    ".db-wal",
+    ".db-shm",
+    ".sqlite",
+    ".sqlite3",
+    ".pyc",
+    ".pyo",
+)
+
+try:  # 배포본에 담아 둔 페이지·그림 사본 (없으면 실행 폴더의 원본만 쓴다)
+    import bundle_source
+except Exception:  # noqa: BLE001
+    bundle_source = None
+
+
+def bundle_allowed(rel_path):
+    """상자에 넣어도 되는 파일인가. (숨김·DB·캐시·시험 폴더 제외)"""
+    for part in rel_path.replace("\\", "/").split("/"):
+        if not part or part.startswith("."):
+            return False
+        if part in BUNDLE_SKIP_DIRS:
+            return False
+    return not rel_path.lower().endswith(BUNDLE_SKIP_EXT)
+
+
+def bundle_files_from_disk(root):
+    """실행 폴더에 있는 원본들. (이름 → 절대 경로)"""
+    out = []
+    for name in BUNDLE_FILES:
+        path = root / name
+        if path.is_file() and bundle_allowed(name):
+            out.append((name, str(path)))
+    for folder in BUNDLE_DIRS:
+        base = root / folder
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root).as_posix()
+            if bundle_allowed(rel) and rel != "bundle_source.py":
+                out.append((rel, str(path)))
+    return out
+
+
+def bundle_bytes_from_source():
+    """bundle_source.py 에 담아 둔 사본. (이름 → 바이트)"""
+    out = {}
+    if bundle_source is None:
+        return out
+    for name, entry in getattr(bundle_source, "FILES", {}).items():
+        if not bundle_allowed(name):
+            continue
+        try:
+            out[name] = zlib.decompress(base64.b64decode(entry["z"]))
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+# --- 자체 빌드 상자에 하단 링크 굽기 -----------------------------------------
+# 상자 안 페이지·서버 코드의 기본값을 지금 설정값으로 바꾸면, 그 .zip 으로 새로 만든
+# 사본도 첫 화면부터 같은 하단 링크를 보여 준다. (사본의 주인이 나중에 또 바꿀 수 있다)
+# 바꿀 자리는 아래 세 곳뿐이며, 각 줄 끝의 표식으로 찾는다.
+#   app.py    : DEFAULT_FOOTER_LINK = {...}  # @footer-link
+#   index.html: <!-- @footer-link:start --> ... <!-- @footer-link:end -->
+#   index.html: var FOOTER_LINK_DEFAULT = {...};  // @footer-link
+PAGE_FOOTER_JS_MARK = "// @footer-link"
+PAGE_FOOTER_HTML_START = "<!-- @footer-link:start -->"
+PAGE_FOOTER_HTML_END = "<!-- @footer-link:end -->"
+APP_FOOTER_MARK = "# @footer-link"
+
+
+def html_escape_text(text):
+    return (str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace('"', "&quot;").replace("'", "&#39;"))
+
+
+def bake_footer_app(data, link):
+    """상자 속 app.py 의 기본값 줄을 지금 설정값으로 바꾼다."""
+    if link == DEFAULT_FOOTER_LINK:
+        return data
+    line = ("DEFAULT_FOOTER_LINK = %s  %s"
+            % (json.dumps(link, ensure_ascii=False), APP_FOOTER_MARK)).encode("utf-8")
+    out, hits = re.subn(rb"(?m)^DEFAULT_FOOTER_LINK = .*?  # @footer-link\s*$", lambda m: line, data)
+    return out if hits else data
+
+
+def bake_footer_page(data, link):
+    """상자 속 index.html 의 기본값(마크업·스크립트)을 지금 설정값으로 바꾼다."""
+    if link == DEFAULT_FOOTER_LINK:
+        return data
+    label = html_escape_text(link["label"])
+    url = html_escape_text(link["url"])
+    anchor = ('<a class="foot-link" id="footLink" href="%s" target="_blank" rel="noopener"'
+              ' title="%s">%s</a>' % (url, label, label))
+    start = PAGE_FOOTER_HTML_START.encode("utf-8")
+    end = PAGE_FOOTER_HTML_END.encode("utf-8")
+    block = re.compile(re.escape(start) + rb".*?" + re.escape(end), re.S)
+    out, hits = block.subn(lambda m: start + b"\n    " + anchor.encode("utf-8") + b"\n    " + end, data)
+    if not hits:
+        out = data
+    js_line = ("var FOOTER_LINK_DEFAULT = %s;  %s"
+               % (json.dumps(link, ensure_ascii=False), PAGE_FOOTER_JS_MARK)).encode("utf-8")
+    out, hits2 = re.subn(rb"(?m)^([ \t]*)var FOOTER_LINK_DEFAULT = .*?;  // @footer-link\s*$",
+                         lambda m: m.group(1) + js_line, out)
+    return out if hits2 else data
+
+
+def bake_footer_file(name, data, link):
+    if name == BUNDLE_PAGE:
+        return bake_footer_page(data, link)
+    if name == "app.py":
+        return bake_footer_app(data, link)
+    return data
+
+
+def bundle_zip_info(name):
+    """같은 원본이면 같은 바이트가 나오도록 시각을 고정한다."""
+    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+    info.compress_type = zipfile.ZIP_DEFLATED
+    return info
+
+
+@app.get("/api/bundle")
+def bundle():
+    """설치 파일(.zip) — 이 미니앱의 페이지·서버 코드·그림을 그대로 담는다.
+
+    지금 설정된 하단 링크를 페이지·app.py 기본값으로 구워 넣어, 이 상자로 만든 사본도
+    첫 화면부터 같은 링크를 보여 준다.
+    """
+    root = Path(__file__).resolve().parent
+    link = footer_link_for_request()
+    buf = io.BytesIO()
+    written = []
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for name, path in bundle_files_from_disk(root):
+            with open(path, "rb") as fh:
+                data = fh.read()
+            zf.writestr(bundle_zip_info(name), bake_footer_file(name, data, link),
+                        compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+            written.append(name)
+        # 실행 폴더에 없는 것(페이지·그림)은 배포본에 담아 둔 사본으로 채운다
+        for name, data in sorted(bundle_bytes_from_source().items()):
+            if name in written:
+                continue
+            zf.writestr(bundle_zip_info(name), bake_footer_file(name, data, link),
+                        compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+            written.append(name)
+    if BUNDLE_PAGE not in written or "app.py" not in written:
+        return jsonify(ok=False, error="설치 파일로 담을 원본을 찾지 못했어요."), 500
+    return Response(
+        buf.getvalue(),
+        mimetype="application/zip",
+        headers={
+            "Content-Disposition": "attachment; filename=%s" % BUNDLE_NAME,
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@app.get("/api/new_messages")
+def new_messages():
+    """내가 참여한 방에서 상대가 보낸 새 메시지만. 남들끼리 대화는 여기로 오지 않는다."""
+    since_id = request.args.get("since_id", default=0, type=int)
+    caller_id, caller_role = get_caller()
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT COALESCE(MAX(id), 0) AS max_id FROM messages").fetchone()
+        latest_id = row["max_id"] if row else 0
+
+        mine = {}
+        for r in conn.execute(
+            "SELECT " + ROOM_COLS + " FROM rooms").fetchall():
+            if can_access_room(r, caller_id, caller_role):
+                mine[r["room_id"]] = r
+
+        msgs = []
+        if mine:
+            placeholders = ",".join("?" for _ in mine)
+            for m in conn.execute(
+                """
+                SELECT id, room_id, sender_id, sender_user_id, sender_role, sender_name, text,
+                       emotion, created_at, positions_json
+                FROM messages
+                WHERE id > ? AND room_id IN (%s)
+                ORDER BY id ASC
+                """ % placeholders,
+                tuple([since_id] + list(mine.keys())),
+            ).fetchall():
+                room = mine[m["room_id"]]
+                sender = (m["sender_user_id"] or m["sender_id"] or "")
+                if sender and sender == caller_id:
+                    continue
+                if is_new_room(room):
+                    my_key = "host" if (room["host_user_id"] or "") == caller_id else "guest"
+                    if m["sender_role"] == my_key:
+                        continue
+                else:
+                    # 기존 방: 예전과 똑같이 상대(member)가 보낸 말만
+                    wanted = "member" if caller_role == "owner" else "owner"
+                    if m["sender_role"] != wanted:
+                        continue
+                msgs.append(message_payload(m))
+        return jsonify(ok=True, latest_id=latest_id, messages=msgs)
+    finally:
+        conn.close()
+
+
+@app.post("/api/profile")
+def save_profile():
+    user_id, role = get_caller()
+    body = request.get_json(silent=True) or {}
+    raw_name = body.get("name")
+    name = (raw_name or "").strip()[:24] if isinstance(raw_name, str) else ""
+
+    avatar = None
+    if "avatar_data" in body:
+        try:
+            avatar = normalize_avatar(body.get("avatar_data"))
+        except ValueError as exc:
+            return jsonify(ok=False, error=str(exc) or "아바타 형식이 올바르지 않습니다."), 400
+
+    now = int(time.time() * 1000)
+    conn = get_db()
+    try:
+        pref = conn.execute(
+            "SELECT display_name, avatar_data FROM user_prefs WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        current_name = ((pref["display_name"] if pref else "") or "").strip()
+        current_avatar = ((pref["avatar_data"] if pref else "") or "")
+
+        final_name = name or current_name
+        if not final_name:
+            return jsonify(ok=False, error="이름을 입력해 주세요."), 400
+        final_avatar = current_avatar if avatar is None else avatar
+
+        conn.execute(
+            """
+            INSERT INTO user_prefs (user_id, display_name, avatar_data, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                display_name = excluded.display_name,
+                avatar_data = excluded.avatar_data,
+                updated_at = excluded.updated_at
+            """,
+            (user_id, final_name, final_avatar, now),
+        )
+        if role == "member":
+            # 이름을 바꾸면 예전에 코드로 들어와 둔 방(room_id = 내 id)의 이름표만 따라 바꾼다.
+            # 방이 없는 사람에게 방을 만들어 주지 않는다 — 입장은 오직 6자리 코드로만.
+            existing = conn.execute(
+                "SELECT room_id FROM rooms WHERE room_id = ?", (user_id,)
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE rooms SET label = ?, updated_at = ? WHERE room_id = ?",
+                    (final_name, now, user_id),
+                )
+        else:
+            remember_owner(conn, user_id, final_name)
+        conn.commit()
+        return jsonify(ok=True, my_name=final_name, my_avatar=final_avatar)
+    finally:
+        conn.close()
+
+
+@app.get("/api/state")
+def state():
+    user_id, role = get_caller()
+    requested_room = (request.args.get("room_id") or "").strip()
+    now = now_ms()
+
+    conn = get_db()
+    try:
+        pref = conn.execute(
+            "SELECT display_name, avatar_data FROM user_prefs WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        my_name = ((pref["display_name"] if pref else "") or "").strip()
+        my_avatar = ((pref["avatar_data"] if pref else "") or "")
+
+        if role == "owner":
+            remember_owner(conn, user_id, my_name)
+            conn.commit()
+            # 방장 id를 이제 알면 읽음 상태 시드를 마무리한다 (이미 있던 대화는 읽음)
+            if meta_value(conn, "migr_room_reads") != "1":
+                try:
+                    seed_room_reads(conn, user_id)
+                except sqlite3.OperationalError:
+                    pass
+
+        # 초대받은 사람(member)은 앱을 열었다는 이유만으로 방을 갖지 않는다.
+        # (모르는 사람이 설치만 수락하고 방장에게 바로 말을 거는 일을 막는다)
+        # 들어온 방은 6자리 코드로 join 한 방뿐이고, 없으면 rooms 는 빈 목록으로 돌려준다.
+
+        room_rows = []
+        for r in conn.execute("SELECT " + ROOM_COLS + " FROM rooms").fetchall():
+            if not can_access_room(r, user_id, role):
+                continue
+            room_rows.append(r)
+        room_rows.sort(key=lambda r: (-int(r["updated_at"] or 0), int(r["created_at"] or 0)))
+
+        rooms = [room_item(conn, r, user_id, role, my_avatar) for r in room_rows]
+        by_id = dict((item["room_id"], item) for item in rooms)
+
+        active_room_id = ""
+        if requested_room and requested_room in by_id:
+            active_room_id = requested_room
+        elif rooms:
+            active_room_id = rooms[0]["room_id"]
+
+        messages = []
+        space = None
+        people = []
+        active_room = None
+        if active_room_id:
+            messages = [
+                message_payload(m)
+                for m in conn.execute(
+                    """
+                    SELECT id, room_id, sender_id, sender_user_id, sender_role, sender_name, text,
+                           emotion, created_at, positions_json
+                    FROM messages
+                    WHERE room_id = ?
+                    ORDER BY id ASC
+                    """,
+                    (active_room_id,),
+                ).fetchall()
+            ]
+            row = room_row(conn, active_room_id)
+            space_row = ensure_space(conn, space_key_for(row), now)
+            space = space_payload(space_row)
+            people = room_people(conn, row, user_id, role)
+            active_room = by_id.get(active_room_id)
+
+        return jsonify(
+            ok=True,
+            role=role,
+            my_user_id=user_id,
+            my_name=my_name,
+            my_avatar=my_avatar,
+            rooms=rooms,
+            total_unread=sum(int(item.get("unread_count") or 0) for item in rooms),
+            active_room_id=active_room_id,
+            active_room=active_room,
+            messages=messages,
+            space=space,
+            people=people,
+            theme={"id": THEME_ID, "label": THEME_LABEL},
+            now=now,
+            app_version=APP_VERSION,
+            is_owner=(role == "owner"),
+            footer_link=footer_link_from_meta(conn),
+        )
+    finally:
+        conn.close()
+
+
+@app.post("/api/footer-link")
+def footer_link_save():
+    """메인 화면 맨 아래 고정 링크를 바꾼다. 만든 사람(owner)만 저장할 수 있다."""
+    _user_id, role = get_caller()
+    if role != "owner":
+        return jsonify(ok=False, error="하단 링크는 만든 사람만 바꿀 수 있어요."), 403
+    body = request.get_json(silent=True) or {}
+    try:
+        if body.get("reset"):
+            link = dict(DEFAULT_FOOTER_LINK)
+        else:
+            link = clean_footer_link(body.get("label"), body.get("url"))
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    conn = get_db()
+    try:
+        conn.execute(
+            "INSERT INTO app_meta (k, v) VALUES (?, ?) "
+            "ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+            (FOOTER_META_KEY, json.dumps(link, ensure_ascii=False)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify(ok=True, footer_link=link, app_version=APP_VERSION)
+
+
+@app.post("/api/read")
+def mark_read():
+    """이 방을 여기까지 읽었다고 남긴다. 배지(안 읽은 수)가 여기서 줄어든다."""
+    user_id, role = get_caller()
+    body = request.get_json(silent=True) or {}
+    raw_room_id = (body.get("room_id") or "").strip()
+
+    now = now_ms()
+    conn = get_db()
+    try:
+        row = resolve_room(conn, raw_room_id, user_id, role)
+        if row is None:
+            return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+        room_id = row["room_id"]
+
+        last = conn.execute(
+            "SELECT COALESCE(MAX(id), 0) AS m FROM messages WHERE room_id = ?", (room_id,)
+        ).fetchone()["m"]
+        max_id = int(last or 0)
+
+        raw = body.get("last_read_msg_id")
+        if raw is None or raw == "":
+            target = max_id
+        else:
+            try:
+                target = int(raw)
+            except (TypeError, ValueError):
+                return jsonify(ok=False, error="읽은 위치가 올바르지 않습니다."), 400
+            if target < 0:
+                target = 0
+            if target > max_id:
+                target = max_id
+
+        stored = store_read(conn, user_id, room_id, target, now)
+        conn.commit()
+        return jsonify(
+            ok=True,
+            room_id=room_id,
+            last_read_msg_id=stored,
+            unread_count=unread_count(conn, room_id, user_id, stored),
+            now=now,
+        )
+    finally:
+        conn.close()
+
+
+@app.post("/api/rooms/create")
+def rooms_create():
+    """누구나 자기 방을 만든다. 6자리 방 코드가 함께 발급된다."""
+    user_id, role = get_caller()
+    body = request.get_json(silent=True) or {}
+    raw_label = body.get("label")
+    label = (raw_label or "").strip()[:40] if isinstance(raw_label, str) else ""
+    if not label:
+        label = DEFAULT_ROOM_LABEL
+
+    now = now_ms()
+    conn = get_db()
+    try:
+        code = new_invite_code(conn)
+        room_id = str(uuid.uuid4())
+        conn.execute(
+            """
+            INSERT INTO rooms (room_id, label, created_at, updated_at, host_user_id, guest_user_id, invite_code)
+            VALUES (?, ?, ?, ?, ?, '', ?)
+            """,
+            (room_id, label, now, now, user_id, code),
+        )
+        ensure_space(conn, "space:" + user_id, now)
+        conn.commit()
+        row = room_row(conn, room_id)
+        return jsonify(
+            ok=True,
+            room=room_item(conn, row, user_id, role, ""),
+            invite_code=code,
+        )
+    finally:
+        conn.close()
+
+
+@app.post("/api/rooms/join")
+def rooms_join():
+    """6자리 코드로 방에 들어간다. 한 방에는 한 사람만 들어간다."""
+    user_id, role = get_caller()
+    body = request.get_json(silent=True) or {}
+    raw = body.get("code")
+    code = re.sub(r"[\s\-]", "", raw if isinstance(raw, str) else "").upper()
+    if len(code) != INVITE_LEN or any(ch not in INVITE_CHARS for ch in code):
+        return jsonify(ok=False, error="방 코드를 다시 확인해 주세요."), 404
+
+    now = now_ms()
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT " + ROOM_COLS + " FROM rooms WHERE invite_code = ? LIMIT 1", (code,)
+        ).fetchone()
+        if row is None or not (row["host_user_id"] or ""):
+            return jsonify(ok=False, error="방 코드를 다시 확인해 주세요."), 404
+
+        host = row["host_user_id"] or ""
+        guest = row["guest_user_id"] or ""
+        if user_id == host or (guest and user_id == guest):
+            return jsonify(
+                ok=True, room=room_item(conn, row, user_id, role, ""), already=True
+            )
+        if guest:
+            return jsonify(ok=False, error="이미 다른 분과 대화 중인 방이에요."), 409
+
+        cur = conn.execute(
+            "UPDATE rooms SET guest_user_id = ?, updated_at = ? "
+            "WHERE room_id = ? AND COALESCE(guest_user_id, '') = ''",
+            (user_id, now, row["room_id"]),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return jsonify(ok=False, error="이미 다른 분과 대화 중인 방이에요."), 409
+        row = room_row(conn, row["room_id"])
+        return jsonify(ok=True, room=room_item(conn, row, user_id, role, ""))
+    finally:
+        conn.close()
+
+
+@app.post("/api/rooms/delete")
+def rooms_delete():
+    """방을 지우거나 방에서 나간다.
+
+    - 새 방의 방장(host) : 방과 그 방의 대화·읽음·아바타 기록을 함께 지운다.
+    - 새 방의 참여자(guest): guest_user_id만 비워 내 목록에서 사라지게 한다. 방장은 계속 쓴다.
+    - 기존 방의 owner     : 방과 대화 기록을 지운다. (member가 나가면 그 방도 사라진다)
+    - 참여자가 아니면 404 — 남의 방은 지울 수 없다.
+    """
+    user_id, role = get_caller()
+    body = request.get_json(silent=True) or {}
+    raw_room_id = (body.get("room_id") or "").strip()
+
+    now = now_ms()
+    conn = get_db()
+    try:
+        row = resolve_room(conn, raw_room_id, user_id, role)
+        if row is None:
+            return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+        room_id = row["room_id"]
+        host = row["host_user_id"] or ""
+        guest = row["guest_user_id"] or ""
+
+        # 새 방: 참여자(guest)는 나가기만, 방장은 방 자체를 지운다
+        if host and user_id != host:
+            if user_id != guest:
+                return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+            conn.execute(
+                "UPDATE rooms SET guest_user_id = '', updated_at = ? WHERE room_id = ?",
+                (now, room_id),
+            )
+            conn.execute(
+                "DELETE FROM room_reads WHERE room_id = ? AND user_id = ?", (room_id, user_id)
+            )
+            conn.execute(
+                "DELETE FROM room_avatars WHERE room_id = ? AND user_id = ?", (room_id, user_id)
+            )
+            conn.commit()
+            return jsonify(ok=True, deleted="left", room_id=room_id, now=now)
+
+        conn.execute("DELETE FROM messages WHERE room_id = ?", (room_id,))
+        conn.execute("DELETE FROM room_reads WHERE room_id = ?", (room_id,))
+        conn.execute("DELETE FROM room_avatars WHERE room_id = ?", (room_id,))
+        # 새 방은 방장의 개인 공간 위에서 대화하므로 공간은 남기고, 기존 방은 방 공간도 지운다
+        if not host:
+            conn.execute("DELETE FROM room_spaces WHERE room_id = ?", (room_id,))
+        conn.execute("DELETE FROM rooms WHERE room_id = ?", (room_id,))
+        conn.commit()
+        return jsonify(ok=True, deleted="room", room_id=room_id, now=now)
+    finally:
+        conn.close()
+
+
+@app.post("/api/room/move")
+def room_move():
+    user_id, role = get_caller()
+    body = request.get_json(silent=True) or {}
+    raw_room_id = (body.get("room_id") or "").strip()
+    if not raw_room_id and role != "member":
+        return jsonify(ok=False, error="방을 먼저 선택해 주세요."), 400
+    try:
+        x = float(body.get("x"))
+        y = float(body.get("y"))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="좌표가 올바르지 않습니다."), 400
+    if x != x or y != y:
+        return jsonify(ok=False, error="좌표가 올바르지 않습니다."), 400
+    x = round(clamp01(x), 4)
+    y = round(clamp01(y), 4)
+    now = now_ms()
+
+    conn = get_db()
+    try:
+        row = resolve_room(conn, raw_room_id, user_id, role)
+        if row is None:
+            return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+        room_id = row["room_id"]
+        conn.execute(
+            """
+            INSERT INTO room_avatars (room_id, user_id, x, y, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(room_id, user_id) DO UPDATE SET
+                x = excluded.x, y = excluded.y, updated_at = excluded.updated_at
+            """,
+            (room_id, user_id, x, y, now),
+        )
+        conn.commit()
+        return jsonify(ok=True, room_id=room_id, x=x, y=y, updated_at=now)
+    finally:
+        conn.close()
+
+
+@app.post("/api/room/space")
+def room_space():
+    user_id, role = get_caller()
+    body = request.get_json(silent=True) or {}
+    raw_room_id = (body.get("room_id") or "").strip()
+    if not raw_room_id and role != "member":
+        return jsonify(ok=False, error="방을 먼저 선택해 주세요."), 400
+
+    conn = get_db()
+    try:
+        row = resolve_room(conn, raw_room_id, user_id, role)
+        if row is None:
+            return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+        room_id = row["room_id"]
+        key = space_key_for(row)
+        now = now_ms()
+        ensure_space(conn, key, now)
+        current = conn.execute(
+            "SELECT room_title, notice, props_json FROM room_spaces WHERE room_id = ?",
+            (key,),
+        ).fetchone()
+        room_title = (current["room_title"] if current else "") or ""
+        notice = (current["notice"] if current else "") or ""
+        props_json = (current["props_json"] if current else "[]") or "[]"
+
+        if "room_title" in body:
+            value = body.get("room_title")
+            room_title = (value or "").strip()[:40] if isinstance(value, str) else ""
+        if "notice" in body:
+            value = body.get("notice")
+            notice = (value or "").strip()[:200] if isinstance(value, str) else ""
+        if "props" in body:
+            try:
+                props_json = normalize_props(body.get("props"))
+            except ValueError as exc:
+                return jsonify(ok=False, error=str(exc)), 400
+        theme_id = THEME_ID
+        if "theme_id" in body:
+            wanted = body.get("theme_id")
+            if isinstance(wanted, str) and wanted in THEME_IDS:
+                theme_id = wanted
+
+        conn.execute(
+            """
+            UPDATE room_spaces
+            SET theme_id = ?, room_title = ?, notice = ?, props_json = ?, updated_at = ?
+            WHERE room_id = ?
+            """,
+            (theme_id, room_title, notice, props_json, now, key),
+        )
+        conn.commit()
+        space_row = conn.execute(
+            "SELECT room_id, theme_id, room_title, notice, props_json, updated_at FROM room_spaces WHERE room_id = ?",
+            (key,),
+        ).fetchone()
+        return jsonify(ok=True, room_id=room_id, space=space_payload(space_row))
+    finally:
+        conn.close()
+
+
+@app.post("/api/send")
+def send():
+    user_id, role = get_caller()
+    body = request.get_json(silent=True) or {}
+    text = (body.get("text") or "").strip()
+    raw_room_id = (body.get("room_id") or "").strip()
+    client_msg_id = (body.get("client_msg_id") or "").strip() or None
+    raw_emotion = body.get("emotion")
+    emotion = raw_emotion if raw_emotion in EMOTIONS else None
+
+    if not text:
+        return jsonify(ok=False, error="보낼 말을 입력해 주세요."), 400
+
+    now = int(time.time() * 1000)
+    conn = get_db()
+    try:
+        pref = conn.execute(
+            "SELECT display_name FROM user_prefs WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        name = (pref["display_name"] if pref else "").strip()
+        if not name:
+            name = (body.get("name") or "").strip()[:24]
+            if not name:
+                return jsonify(ok=False, error="먼저 내 이름을 설정해 주세요."), 400
+            conn.execute(
+                """
+                INSERT INTO user_prefs (user_id, display_name) VALUES (?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET display_name = excluded.display_name
+                """,
+                (user_id, name),
+            )
+
+        if not raw_room_id:
+            if role != "member":
+                return jsonify(ok=False, error="왼쪽에서 대화할 상대를 선택해 주세요."), 400
+        row = resolve_room(conn, raw_room_id, user_id, role)
+        if row is None:
+            # 들어온 방이 없는 멤버는 코드로 먼저 입장해야 한다. (방을 만들어 주지 않는다)
+            if role != "owner":
+                return jsonify(ok=False, error="방 코드로 먼저 입장해 주세요."), 403
+            return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+        room_id = row["room_id"]
+
+        host = row["host_user_id"] or ""
+        if host:
+            sender_role = "host" if user_id == host else "guest"
+            conn.execute("UPDATE rooms SET updated_at = ? WHERE room_id = ?", (now, room_id))
+        else:
+            sender_role = role
+            if role == "member":
+                # 예전 코드로 들어와 둔 방이면 이름표만 따라 바꾼다. 없는 방은 만들지 않는다.
+                existing = conn.execute(
+                    "SELECT room_id FROM rooms WHERE room_id = ?", (room_id,)
+                ).fetchone()
+                if existing:
+                    conn.execute(
+                        "UPDATE rooms SET label = ?, updated_at = ? WHERE room_id = ?",
+                        (name, now, room_id),
+                    )
+            else:
+                conn.execute("UPDATE rooms SET updated_at = ? WHERE room_id = ?", (now, room_id))
+
+        cur = conn.execute(
+            """
+            INSERT OR IGNORE INTO messages (room_id, sender_id, sender_user_id, sender_role, sender_name, text, emotion, client_msg_id, created_at, positions_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                room_id,
+                user_id,
+                user_id,
+                sender_role,
+                name,
+                text,
+                emotion,
+                client_msg_id,
+                now,
+                json.dumps(
+                    snapshot_positions(conn, row, user_id, role),
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                ),
+            ),
+        )
+        # 보낸 사람은 방금 쓴 말까지는 읽은 상태가 된다 (내 말이 내 안 읽음으로 잡히지 않게)
+        written = cur.lastrowid if getattr(cur, "rowcount", 0) else None
+        if not written and client_msg_id:
+            got = conn.execute(
+                "SELECT id FROM messages WHERE client_msg_id = ?", (client_msg_id,)
+            ).fetchone()
+            written = int(got["id"]) if got is not None else None
+        if written:
+            store_read(conn, user_id, room_id, int(written), now)
+        conn.commit()
+
+        messages = [
+            message_payload(m)
+            for m in conn.execute(
+                """
+                SELECT id, room_id, sender_id, sender_user_id, sender_role, sender_name, text,
+                       emotion, created_at, positions_json
+                FROM messages
+                WHERE room_id = ?
+                ORDER BY id ASC
+                """,
+                (room_id,),
+            ).fetchall()
+        ]
+        return jsonify(ok=True, room_id=room_id, messages=messages, now=now)
+    finally:
+        conn.close()

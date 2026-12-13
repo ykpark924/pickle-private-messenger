@@ -1,0 +1,15 @@
+# 실행하며 생기는 것
+_data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+__pycache__/
+*.pyc
+*.pyo
+
+# 편집기·OS
+.DS_Store
+.vscode/
+.idea/
