@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="2026.12.13-r17">
+<meta name="app-version" content="2026.12.13-r18">
 <title>전용 메신저</title>
 <style>
   :root {
@@ -2426,6 +2426,195 @@
     .update-acts button { flex: 1; }
   }
 
+  /* ---------- 📢 공지 · 업데이트 내역 ---------- */
+  .notice-sheet {
+    max-height: 84dvh;
+    overflow: hidden;
+  }
+  @media (min-width: 640px) {
+    .notice-sheet { max-height: 78vh; }
+  }
+  .notice-body {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 1px 2px 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .notice-now {
+    border: 1px solid var(--gold-border);
+    border-radius: 14px;
+    padding: 11px 12px 12px;
+    background:
+      linear-gradient(180deg, var(--gold-soft), transparent 72%),
+      var(--surface);
+  }
+  .notice-now-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .notice-tag {
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--gold);
+    background: var(--gold-soft);
+    border: 1px solid var(--gold-border);
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+  .notice-ver {
+    margin-left: auto;
+    font-family: "JetBrains Mono", Pretendard, sans-serif;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .notice-now-title {
+    margin-top: 7px;
+    font-size: 13.5px;
+    font-weight: 800;
+    line-height: 1.4;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .notice-items {
+    margin: 6px 0 0;
+    padding: 0 0 0 2px;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .notice-items li {
+    position: relative;
+    padding-left: 12px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .notice-items li::before {
+    content: "·";
+    position: absolute;
+    left: 2px;
+    top: 0;
+    color: var(--gold);
+    font-weight: 900;
+  }
+  .notice-now .notice-items li { color: var(--text); }
+  .notice-update {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    margin-top: 10px;
+    appearance: none;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 9px 10px;
+    cursor: pointer;
+  }
+  .notice-past-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .notice-past-head .notice-count {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+  .notice-past {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .notice-item {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-muted);
+    padding: 0 10px;
+  }
+  .notice-item > summary {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    padding: 9px 0;
+    cursor: pointer;
+    list-style: none;
+  }
+  .notice-item > summary::-webkit-details-marker { display: none; }
+  .notice-item .np-ver {
+    flex-shrink: 0;
+    font-family: "JetBrains Mono", Pretendard, sans-serif;
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--gold);
+    white-space: nowrap;
+  }
+  .notice-item .np-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .notice-item .np-caret {
+    flex-shrink: 0;
+    font-size: 9px;
+    color: var(--text-muted);
+    transition: transform 0.15s ease;
+  }
+  .notice-item[open] .np-caret { transform: rotate(180deg); }
+  .notice-item .notice-items { margin: 0 0 10px; }
+  .notice-sheet .btn-primary {
+    flex-shrink: 0;
+    width: 100%;
+  }
+  /* 사용법 카드 안에서 공지를 여는 입구 */
+  .notice-entry {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 42px;
+    appearance: none;
+    border: 1px dashed var(--gold-border);
+    border-radius: 12px;
+    background: var(--gold-soft);
+    color: var(--gold);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 9px 10px;
+    cursor: pointer;
+  }
+
   /* 상대방이 나간 방: 방장에게 새 코드 발급을 안내한다 */
   .reconnect-bar {
     display: flex;
@@ -3921,6 +4110,7 @@
     <div class="room-acts">
       <button type="button" class="btn-pill" id="roomNewBtn">＋ 새 방</button>
       <button type="button" class="btn-pill" id="roomJoinBtn">코드 입장</button>
+      <button type="button" class="btn-pill" id="roomNoticeBtn">📢 공지</button>
       <button type="button" class="btn-pill muted hidden" id="roomCodeBtn">방 코드</button>
       <button type="button" class="btn-pill hidden" id="roomReissueBtn">🔑 재연결 코드 발급</button>
     </div>
@@ -4235,7 +4425,23 @@
       </li>
     </ol>
 
+    <button type="button" class="notice-entry" id="guideNoticeBtn">📢 업데이트 공지 · 이전 내역 보기</button>
     <button type="button" class="btn-primary" id="guideOk">닫고 둘러보기</button>
+  </div>
+</div>
+
+<div class="modal" id="noticeModal">
+  <div class="modal-back" id="noticeBack"></div>
+  <div class="sheet notice-sheet">
+    <div class="sheet-head">
+      <div>
+        <div class="sheet-title">📢 공지 · 업데이트 내역</div>
+        <div class="sheet-sub" id="noticeSub">새 버전이 나오면 이 창이 한 번 떠요 · 지난 공지는 아래로 내려 보세요</div>
+      </div>
+      <button type="button" class="btn-pill" id="noticeClose">닫기</button>
+    </div>
+    <div class="notice-body" id="noticeBody"></div>
+    <button type="button" class="btn-primary" id="noticeOk">확인</button>
   </div>
 </div>
 
@@ -4461,6 +4667,13 @@
   var updateSub = $("updateSub");
   var updateNow = $("updateNow");
   var updateLater = $("updateLater");
+  var noticeModal = $("noticeModal");
+  var noticeBack = $("noticeBack");
+  var noticeClose = $("noticeClose");
+  var noticeOk = $("noticeOk");
+  var noticeBody = $("noticeBody");
+  var noticeSub = $("noticeSub");
+  var roomNoticeBtn = $("roomNoticeBtn");
   var refreshBtn = $("refreshBtn");
   var viewerBar = $("viewerBar");
   var avatarBtn = $("avatarBtn");
@@ -4629,6 +4842,7 @@
   var guideFinger = $("guideFinger");
   var guideViewerSteps = $("guideViewerSteps");
   var guideNormalSteps = $("guideNormalSteps");
+  var guideNoticeBtn = $("guideNoticeBtn");
   var gameBtn = $("gameBtn");
   var gameModal = $("gameModal");
   var gameBack = $("gameBack");
@@ -9108,7 +9322,7 @@
   var updateDismissed = false;
   var DRAFT_KEY = "pm_draft_v1";
   // 서버 응답이 오기 전에도 페이지 자체 버전을 보여 준다 (app.py의 APP_VERSION과 함께 올린다)
-  var PAGE_VERSION = "2026.12.13-r17";
+  var PAGE_VERSION = "2026.12.13-r18";
   try {
     var mv = document.querySelector('meta[name="app-version"]');
     if (mv && mv.getAttribute("content")) PAGE_VERSION = mv.getAttribute("content");
@@ -9136,12 +9350,12 @@
       verChip.textContent = shortVerLabel(running);
       var st = document.createElement("span");
       st.className = "ver-state";
-      st.textContent = running ? (pending ? "· 새 버전 있음" : "· 최신") : "";
+      st.textContent = pending ? "· 새 버전" : "· 공지";
       verChip.appendChild(st);
       verChip.title = pending
         ? "지금 " + shortVerLabel(running) + " 로 실행 중 · 새 버전 " + shortVerLabel(serverVersion) +
-          "이 있어요 — 눌러서 업데이트"
-        : "지금 " + shortVerLabel(running) + " 로 실행 중 · 최신 상태예요";
+          "이 있어요 — 눌러서 공지·업데이트 확인"
+        : "지금 " + shortVerLabel(running) + " 로 실행 중 · 눌러서 업데이트 공지 보기";
     }
     // '나중에'를 눌러 배너를 닫은 뒤에도 상단에서 바로 업데이트할 수 있게 배지를 남긴다
     var showBadge = !!(pending && updateDismissed);
@@ -9218,13 +9432,299 @@
   }
   if (verChip) {
     verChip.addEventListener("click", function () {
-      if (hasNewVersion()) applyUpdateNow();
-      else {
-        setStatus("지금 최신 버전이에요 (" +
-          shortVerLabel(loadedVersion || initialVersion || serverVersion) + ")");
-      }
+      openNotice();
     });
   }
+
+  // ---------- 📢 업데이트 공지 · 이전 공지 모아보기 ----------
+  // 버전이 올라가면 새 소식 창을 한 번 띄우고, 지난 공지는 버전 표시(· 공지)·방 목록·
+  // 사용법 카드의 📢 공지로 언제든 다시 연다.
+  //
+  // '본 버전'은 사람마다 따로 남긴다 — 미니앱의 localStorage 는 이 앱을 쓰는 모두가 함께
+  // 쓰는 곳이라, 한 사람이 확인했다고 다른 사람의 새 소식까지 닫히면 안 된다.
+  var NOTICE_SEEN_PREFIX = "pm_notice_seen:";
+  var RELEASES = [
+    {
+      v: "2026.12.13-r18",
+      when: "2026-12-13",
+      title: "버전업 공지 · 이전 공지 모아보기",
+      items: [
+        "새 버전이 올라오면 이 공지 창이 처음 한 번 자동으로 떠요 (사람마다 한 번씩).",
+        "지난 업데이트 공지는 이 창 아래 '이전 업데이트 공지'에서 펼쳐 볼 수 있어요.",
+        "버전 표시(v… · 공지)나 방 목록의 📢 공지 버튼으로 언제든 다시 열 수 있어요."
+      ]
+    },
+    {
+      v: "2026.12.13-r17",
+      when: "2026-12-13",
+      title: "단체방 8명 · 넓은 맵 · 연락처 대화 신청",
+      items: [
+        "＋ 새 방에서 단체방(최대 8명)을 고르면 같은 6자리 코드로 8명까지 들어와요.",
+        "8명은 겹치지 않는 자리 8곳에 나뉘어 서고, 🔍 확대(1.8배)로 넓은 맵을 밀어 둘러봐요.",
+        "📨 피클 연락처로 대화 신청 버튼으로 아는 사람에게 바로 대화를 청해요.",
+        "나간 사람이 남긴 말은 그대로 남고, 💨 먼저 나감 아바타가 떠난 자리에 서요."
+      ]
+    },
+    {
+      v: "2026.12.13-r16",
+      when: "2026-12-13",
+      title: "나가면 예전 코드 만료 · 새 코드로만 재연결",
+      items: [
+        "누가 방을 나가면 예전 6자리 코드는 바로 쓸 수 없어요.",
+        "방장이 🔑 재연결 코드를 새로 발급해야 그 한 사람만 다시 들어와요.",
+        "1:1 방은 이 방식 그대로, 단체방은 r17의 '떠나기 전 대화 보관'을 함께 써요."
+      ]
+    },
+    {
+      v: "2026.12.13-r15",
+      when: "2026-12-13",
+      title: "GitHub 공개 · 낯선 사람 자동 입장 차단",
+      items: [
+        "소스를 GitHub(ykpark924/pickle-private-messenger)에 올려 원클릭 자체 빌드를 붙였어요.",
+        "모르는 사람이 자동으로 방에 들어오던 길을 막고, 받은 코드로만 입장해요."
+      ]
+    },
+    {
+      v: "2026.12.13-r14",
+      when: "2026-12-13",
+      title: "설치 파일(.zip) 내려받기 개선",
+      items: [
+        "휴대폰에서도 설치 파일(.zip)이 한 번에 저장되게 고쳤어요.",
+        "받는 동안 '준비 중', 끝나면 '준비됨'으로 알려 줘요."
+      ]
+    },
+    {
+      v: "2026.12.13-r13",
+      when: "2026-12-13",
+      title: "화면 맨 아래 고정 링크",
+      items: [
+        "메신저 아래에 늘 보이는 링크 한 줄을 두었어요 (🎮 용호유희).",
+        "방장은 ⚙️로 문구와 주소를 바꿀 수 있고, 자체 빌드한 사본에도 그대로 따라가요."
+      ]
+    },
+    {
+      v: "2026.12.13-r12",
+      when: "2026-12-13",
+      title: "메인 상단 🚀 자체빌드 버튼",
+      items: [
+        "이미 쓰고 있던 사람도 상단 🚀 자체빌드로 바로 설치 파일을 받아요.",
+        "방장 수락 없이 내 피클에 같은 메신저를 새로 만들 수 있어요."
+      ]
+    },
+    {
+      v: "2026.12.13-r11",
+      when: "2026-12-13",
+      title: "자체 빌드 패키지(.zip) · 진입 정리",
+      items: [
+        "메신저 소스를 private-messenger.zip 한 개로 담아 내려받아요.",
+        "방 목록과 사용법 카드에서 자체 빌드로 들어가요."
+      ]
+    },
+    {
+      v: "2026.12.13-r10",
+      when: "2026-12-13",
+      title: "🎮 용호유희 · 수락 없는 자체 빌드",
+      items: [
+        "상단 🎮 용호유희 버튼과 게임 카드에서 바로 플레이해요.",
+        "내 피클에 새로 빌드해 달라는 요청을 한 번에 보내요."
+      ]
+    },
+    {
+      v: "2026.12.12-r9",
+      when: "2026-12-12",
+      title: "말풍선을 넘겨도 아바타 자리 고정",
+      items: [
+        "과거 대화를 넘기는 동안 내 아바타가 흔들리지 않고 그 자리에 서요."
+      ]
+    },
+    {
+      v: "2026.12.12-r8",
+      when: "2026-12-12",
+      title: "최근 5분 대화 · 말풍선 이동 편의",
+      items: [
+        "최근 5분 안에 한 말에는 말풍선에 '최근 5분' 표시가 붙어요.",
+        "말풍선의 ‹ ›나 말풍선을 미는 손짓으로 앞뒤 대화를 넘겨요."
+      ]
+    },
+    {
+      v: "2026.12.12-r7",
+      when: "2026-12-12",
+      title: "아바타 표정 5종 프리셋",
+      items: [
+        "기본 + 표정 5종을 골라 보내면 상대 화면 내 아바타 우상단에 같은 표정이 떠요."
+      ]
+    },
+    {
+      v: "2026.12.12-r6",
+      when: "2026-12-12",
+      title: "안 읽은 대화 표시",
+      items: [
+        "안 읽은 대화가 있으면 상단 대화방 버튼에 숫자 배지가 붙어요.",
+        "대화내역에서 '여기까지 읽음'으로 읽은 자리를 남겨요."
+      ]
+    },
+    {
+      v: "2026.12.12-r5",
+      when: "2026-12-12",
+      title: "누구나 방 만들기 · 6자리 코드 초대",
+      items: [
+        "누구나 6자리 코드로 방을 만들고, 코드를 받은 사람이 그 방에 들어와요.",
+        "12×12 도트 아바타와 감옥 미니룸에서 대화해요.",
+        "보기 전용으로 열리면 사용 방법 카드를 먼저 보여 줘요."
+      ]
+    }
+  ];
+  var noticeAutoChecked = false;
+
+  function escHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function releaseInfo(v) {
+    for (var i = 0; i < RELEASES.length; i++) {
+      if (RELEASES[i].v === v) return RELEASES[i];
+    }
+    return null;
+  }
+
+  function runningVersion() {
+    return loadedVersion || initialVersion || serverVersion || PAGE_VERSION || "";
+  }
+
+  // 지금 화면(실행 중 버전)의 공지. 모르는 버전이면 가장 새 공지를 보여 준다.
+  function noticeVersion() {
+    var run = runningVersion();
+    if (releaseInfo(run)) return run;
+    return (RELEASES[0] && RELEASES[0].v) || run;
+  }
+
+  function noticeSeenKey() {
+    return NOTICE_SEEN_PREFIX + (myUserId || "");
+  }
+
+  function noticeSeenVersion() {
+    if (!myUserId) return "";
+    try { return localStorage.getItem(noticeSeenKey()) || ""; } catch (e) { return ""; }
+  }
+
+  function markNoticeSeen() {
+    if (!myUserId) return;
+    try { localStorage.setItem(noticeSeenKey(), noticeVersion()); } catch (e) {}
+  }
+
+  function noticeListHtml(items) {
+    var out = "";
+    for (var i = 0; i < (items || []).length; i++) {
+      out += "<li>" + escHtml(items[i]) + "</li>";
+    }
+    return out;
+  }
+
+  function buildNoticeHtml() {
+    var nowV = noticeVersion();
+    var now = releaseInfo(nowV) || RELEASES[0] || null;
+    var out = "";
+    if (now) {
+      out += '<div class="notice-now">'
+        + '<div class="notice-now-top">'
+        + '<span class="notice-tag">이번 버전 새 소식</span>'
+        + '<span class="notice-ver">v' + escHtml(now.v) + '</span>'
+        + '</div>'
+        + '<div class="notice-now-title">' + escHtml(now.title) + '</div>'
+        + '<ul class="notice-items">' + noticeListHtml(now.items) + '</ul>';
+      if (hasNewVersion()) {
+        out += '<button type="button" class="notice-update" id="noticeUpdate">'
+          + '⬆ 새 버전 v' + escHtml(serverVersion) + '이 나왔어요 · 지금 업데이트</button>';
+      }
+      out += '</div>';
+    }
+    var past = [];
+    for (var i = 0; i < RELEASES.length; i++) {
+      if (!now || RELEASES[i].v !== now.v) past.push(RELEASES[i]);
+    }
+    if (past.length) {
+      out += '<div class="notice-past-head">이전 업데이트 공지'
+        + '<span class="notice-count">' + past.length + '개</span></div>'
+        + '<div class="notice-past">';
+      for (var j = 0; j < past.length; j++) {
+        var r = past[j];
+        out += '<details class="notice-item">'
+          + '<summary>'
+          + '<span class="np-ver">v' + escHtml(r.v) + '</span>'
+          + '<span class="np-title">' + escHtml(r.title) + '</span>'
+          + '<span class="np-caret" aria-hidden="true">▾</span>'
+          + '</summary>'
+          + '<ul class="notice-items">' + noticeListHtml(r.items) + '</ul>'
+          + '</details>';
+      }
+      out += '</div>';
+    }
+    return out;
+  }
+
+  function renderNotice() {
+    if (!noticeBody) return;
+    noticeBody.innerHTML = buildNoticeHtml();
+    var upBtn = $("noticeUpdate");
+    if (upBtn) upBtn.addEventListener("click", applyUpdateNow);
+  }
+
+  function openNotice(opts) {
+    noticeAutoChecked = true;
+    // 공지는 창 위에 하나만 — 먼저 열려 있던 창은 접는다
+    closeGuide(false);
+    closeGame();
+    closeSelfBuild();
+    closeRoomModal();
+    closeCodeModal();
+    if (joinModal && joinModal.classList.contains("open")) closeJoinModal();
+    if (noticeSub) {
+      noticeSub.textContent = (opts && opts.auto)
+        ? "새 버전이 나와 한 번만 알려 드려요 · 지난 공지는 아래에서 펼쳐 볼 수 있어요"
+        : "지난 업데이트 공지는 아래로 내려 펼쳐 볼 수 있어요";
+    }
+    renderNotice();
+    if (noticeModal) noticeModal.classList.add("open");
+  }
+
+  function closeNotice(markSeen) {
+    if (noticeModal) noticeModal.classList.remove("open");
+    if (markSeen !== false) markNoticeSeen();
+  }
+
+  // 새 버전 공지를 아직 안 본 사람에게만, 다른 창을 덮지 않고 한 번 띄운다.
+  function maybeAutoNotice() {
+    if (noticeAutoChecked) return;
+    if (!stateLoaded || viewerMode || !myUserId) return;
+    if (!RELEASES.length) return;
+    if (noticeSeenVersion() === noticeVersion()) {
+      noticeAutoChecked = true;
+      return;
+    }
+    if (document.querySelector(".modal.open")) return;
+    setTimeout(function () {
+      if (noticeAutoChecked) return;
+      if (!stateLoaded || viewerMode) return;
+      if (noticeModal && noticeModal.classList.contains("open")) return;
+      if (document.querySelector(".modal.open")) return;
+      openNotice({ auto: true });
+    }, 260);
+  }
+
+  if (noticeBack) noticeBack.addEventListener("click", function () { closeNotice(true); });
+  if (noticeClose) noticeClose.addEventListener("click", function () { closeNotice(true); });
+  if (noticeOk) {
+    noticeOk.addEventListener("click", function () {
+      closeNotice(true);
+      setStatus("업데이트 공지는 아래 버전 표시(· 공지)에서 다시 볼 수 있어요.");
+    });
+  }
+  if (roomNoticeBtn) roomNoticeBtn.addEventListener("click", function () { openNotice(); });
+  if (guideNoticeBtn) guideNoticeBtn.addEventListener("click", function () { openNotice(); });
 
   // ---------- 데이터 ----------
   // 외부 감시(check.sh)가 `mini-app state get`으로 최신 메시지 id 변화를 가볍게 보도록 남긴다.
@@ -9321,6 +9821,7 @@
         updateSendState();
         renderUnreadUI();
         maybeMarkActiveRead();
+        maybeAutoNotice();
         if (!isPoll) setStatus("");
         // 첫 화면을 채운 뒤 설치 파일을 조용히 미리 받아 둔다 (시트를 열면 이미 '준비됨')
         if (!isPoll && !viewerMode) preloadBundle();
