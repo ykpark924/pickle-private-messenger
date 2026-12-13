@@ -24,7 +24,7 @@ THEME_LABEL = "임시 테마 · 용쟁호투 5-4 감옥"
 THEME_IDS = (THEME_ID,)
 
 # 화면이 새 버전을 알아채는 데 쓰는 버전 문자열. 페이지를 고쳐 배포할 때마다 올린다.
-APP_VERSION = "2026.12.13-r18"
+APP_VERSION = "2026.12.13-r19"
 
 # --- 단체방 (최대 8명) ------------------------------------------------------
 # 1:1 방(max_members 2)은 예전 그대로 두고, 새 단체방만 8명까지 들어온다.
@@ -51,7 +51,7 @@ FOOTER_LABEL_MAX = 80
 FOOTER_URL_MAX = 300
 FOOTER_URL_RE = re.compile(r"^https://[^\s<>\"']+$")
 # 자체 빌드 상자의 기본값. api/bundle 이 배포 시점의 설정값으로 이 줄을 바꿔 넣는다.
-DEFAULT_FOOTER_LINK = {"label": "🎮 제작자가 만든 용호유희도 플레이 해보기", "url": "https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/"}  # @footer-link
+DEFAULT_FOOTER_LINK = {"label": "🎮 원심무형이 만든 용호유희도 플레이 해보기", "url": "https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/"}  # @footer-link
 
 AVATAR_SIZES = (12, 16)
 PALETTE_MAX = 16
@@ -59,6 +59,64 @@ AVATAR_MAX_LEN = 16384
 
 # 메시지에 얹는 표정. 아바타 우상단 배지로 보인다. None 이면 이모션 없음.
 EMOTIONS = ("happy", "sad", "angry", "surprised", "love")
+
+# --- 하단 개발자 앱 목록 (공용 모듈) ----------------------------------------
+# 목록은 mini-apps/_shared/dev_app_list.json 한 곳에만 두고, tools/sync_dev_app_list.py 가
+# 각 앱 폴더에 dev_app_list.py 로 내려 준다. 이 앱은 그 모듈을 기본값으로 쓰고,
+# 📎 앱 카드 시트의 '빠른 선택'도 이 목록에서 주소를 가져온다.
+# 목록을 바꾸려면 json 을 고치고 --sync 를 돌린 뒤 다시 배포한다.
+try:
+    from dev_app_list import DEFAULT_DEV_APPS as _DEV_MODULE_APPS
+except Exception:  # noqa: BLE001  (모듈이 아직 없는 폴더에서도 그대로 돈다)
+    _DEV_MODULE_APPS = [
+        {"id": "game-yongho-yuhui", "label": "🎮 용호유희",
+         "url": "https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/",
+         "kind": "game", "order": 1},
+        {"id": "mini-app-messenger", "label": "💬 전용 메신저",
+         "url": "pickle://mini-app?id=fa4b343f-bd39-4d6a-9f53-b5af814faa72",
+         "kind": "mini-app", "order": 2},
+        {"id": "mini-app-travel-planner", "label": "✈️ 여행 계획 및 비용",
+         "url": "pickle://mini-app?id=cb5ad903-4dd3-49af-a761-adb469ee206b",
+         "kind": "mini-app", "order": 3},
+    ]
+
+DEV_APPS = [dict(x) for x in _DEV_MODULE_APPS]
+
+# --- 앱 카드 (게임·여행·기획을 대화방에 카드 한 장으로 붙인다) -----------------
+# 카드는 messages.card_json 에 JSON 문자열로 남는다. 글(text)만 있던 예전 메시지는
+# card_json 이 빈 문자열이라 그대로 글 메시지로 보인다.
+CARD_CATEGORIES = ("game", "travel", "plan")
+CARD_META = {
+    "game": {"badge": "🎮 게임", "action": "게임 열기"},
+    "travel": {"badge": "✈️ 여행", "action": "계획 열기"},
+    "plan": {"badge": "📝 기획", "action": "기획안 열기"},
+}
+CARD_TITLE_MAX = 60
+CARD_SUMMARY_MAX = 240
+CARD_LABEL_MAX = 20
+CARD_JSON_MAX = 1200
+CARD_CODE_RE = re.compile(r"^[A-Z0-9]{6}$")
+# 카드가 여는 주소는 https:// 와 pickle://mini-app?id=… 두 가지만 허용한다 (XSS·외부 이동 차단).
+CARD_URL_RE = re.compile(
+    r"^(https://[^\s<>\"']{1,280}|pickle://mini-app\?id=[0-9a-fA-F-]{8,64})$"
+)
+# 📎 시트의 '빠른 선택' 기본값. dev_app_list 에 같은 id 가 있으면 그쪽 주소를 먼저 쓴다.
+CARD_PRESET_FALLBACK = {
+    "game": [
+        {"id": "game-yongho-yuhui", "title": "용호유희",
+         "url": "https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/"},
+        {"id": "mini-app-arcade", "title": "게임 공유 플랫폼",
+         "url": "pickle://mini-app?id=d69b7610-8dbd-4e99-a4c8-443155802c20"},
+    ],
+    "travel": [
+        {"id": "mini-app-travel-planner", "title": "여행 계획 및 비용",
+         "url": "pickle://mini-app?id=cb5ad903-4dd3-49af-a761-adb469ee206b"},
+    ],
+    "plan": [
+        {"id": "mini-app-plan-studio", "title": "기획안 정리소",
+         "url": "pickle://mini-app?id=ff4c020e-8b98-4077-a961-9170ee1b75e4"},
+    ],
+}
 
 PROP_TYPES = ("gate", "torch", "bench", "scroll", "crate", "straw", "bucket")
 PROP_LIMIT = 40
@@ -94,6 +152,72 @@ def clamp01(v):
 
 def default_props_json():
     return json.dumps(DEFAULT_PROPS, separators=(",", ":"), ensure_ascii=False)
+
+
+def clean_card(raw):
+    """앱 카드 한 장을 저장해도 되는 모양으로 다듬는다. 쓸 수 없으면 None.
+
+    제목과 분류는 반드시 있어야 하고, 주소는 https:// · pickle://mini-app 두 가지만 남긴다.
+    공유 코드는 6자리 영문·숫자만, 없으면 빈 값이다.
+    """
+    if not isinstance(raw, dict):
+        return None
+    category = str(raw.get("category") or "").strip().lower()
+    if category not in CARD_CATEGORIES:
+        return None
+    title = re.sub(r"\s+", " ", str(raw.get("title") or "")).strip()[:CARD_TITLE_MAX]
+    if not title:
+        return None
+    summary = re.sub(r"[ \t]+\n", "\n", str(raw.get("summary") or "")).strip()
+    summary = summary[:CARD_SUMMARY_MAX]
+    code = str(raw.get("code") or "").strip().upper().replace(" ", "")
+    if not CARD_CODE_RE.match(code):
+        code = ""
+    label = re.sub(r"\s+", " ", str(raw.get("action_label") or "")).strip()[:CARD_LABEL_MAX]
+    if not label:
+        label = CARD_META[category]["action"]
+    url = str(raw.get("action_url") or "").strip()
+    if not CARD_URL_RE.match(url):
+        url = ""
+    card = {
+        "category": category,
+        "title": title,
+        "summary": summary,
+        "code": code,
+        "action_label": label,
+        "action_url": url,
+    }
+    if len(json.dumps(card, ensure_ascii=False)) > CARD_JSON_MAX:
+        card["summary"] = card["summary"][:80]
+    return card
+
+
+def card_presets():
+    """📎 카드 시트의 빠른 선택 목록. 주소는 공용 목록(dev_app_list)을 먼저 본다."""
+    by_id = {}
+    for item in DEV_APPS:
+        if isinstance(item, dict) and item.get("id"):
+            by_id[str(item["id"])] = item
+    out = {}
+    for cat in CARD_CATEGORIES:
+        rows = []
+        for base in CARD_PRESET_FALLBACK.get(cat, []):
+            hit = by_id.get(base["id"]) or {}
+            label = str(hit.get("label") or "").strip()
+            # 공용 목록의 이름표에서 앞의 그림(🎮 등)만 떼어 카드 제목으로 쓴다
+            title = re.sub(r"^[^0-9A-Za-z가-힣]+", "", label).strip()[:CARD_TITLE_MAX]
+            url = str(hit.get("url") or "").strip()
+            if not CARD_URL_RE.match(url):
+                url = base["url"]
+            rows.append({
+                "id": base["id"],
+                "title": (title or base["title"])[:CARD_TITLE_MAX],
+                "url": url,
+                "badge": CARD_META[cat]["badge"],
+                "action_label": CARD_META[cat]["action"],
+            })
+        out[cat] = rows
+    return out
 
 
 def ensure_column(conn, table, column, decl):
@@ -199,6 +323,8 @@ def get_db():
     ensure_column(conn, "messages", "sender_user_id", "TEXT NOT NULL DEFAULT ''")
     # 메시지에 얹은 표정(happy/sad/angry/surprised/love). 기존 행은 NULL(이모션 없음).
     ensure_column(conn, "messages", "emotion", "TEXT")
+    # 앱 카드(🎮·✈️·📝) 한 장을 담는 칸. 기존 글 메시지는 ''(빈 문자열)이라 그대로 글이다.
+    ensure_column(conn, "messages", "card_json", "TEXT NOT NULL DEFAULT ''")
 
     # --- 방 코드 확장 (기존 방은 host_user_id = '' 로 남아 예전 그대로 동작) ---
     ensure_column(conn, "rooms", "host_user_id", "TEXT NOT NULL DEFAULT ''")
@@ -870,6 +996,18 @@ def message_payload(row):
         item["sender_user_id"] = item.get("sender_id") or ""
     raw_emotion = item.get("emotion")
     item["emotion"] = raw_emotion if raw_emotion in EMOTIONS else None
+    # 앱 카드: card_json 이 있으면 카드 객체로 풀어 준다. 없으면 None (예전 글 메시지)
+    raw_card = item.pop("card_json", "") or ""
+    card = None
+    if raw_card:
+        try:
+            loaded_card = json.loads(raw_card)
+        except Exception:  # noqa: BLE001
+            loaded_card = None
+        if isinstance(loaded_card, dict):
+            card = clean_card(loaded_card)
+    item["card"] = card
+    item["msg_type"] = "app_card" if card else "text"
     item.pop("sender_id", None)
     return item
 
@@ -1206,6 +1344,7 @@ def load():
         app_version=APP_VERSION,
         bundle=BUNDLE_NAME,
         footer_link=footer_link_for_request(),
+        app_cards=card_presets(),
         is_owner=(role == "owner"),
     )
 
@@ -1220,7 +1359,7 @@ def load():
 # 사본은 tools/build_pm_bundle_source.py 가 만들며, 페이지를 고치면 다시 돌린다.
 BUNDLE_NAME = "private-messenger.zip"
 BUNDLE_PAGE = "index.html"
-BUNDLE_FILES = (BUNDLE_PAGE, "app.py")
+BUNDLE_FILES = (BUNDLE_PAGE, "app.py", "dev_app_list.py")
 BUNDLE_DIRS = ("assets",)
 # 대화·기록이 든 파일, 캐시, 시험 코드, 숨김 파일은 절대 상자에 넣지 않는다.
 BUNDLE_SKIP_DIRS = ("__pycache__", "tests", "test")
@@ -1408,7 +1547,7 @@ def new_messages():
             for m in conn.execute(
                 """
                 SELECT id, room_id, sender_id, sender_user_id, sender_role, sender_name, text,
-                       emotion, created_at, positions_json
+                       emotion, created_at, positions_json, card_json
                 FROM messages
                 WHERE id > ? AND room_id IN (%s)
                 ORDER BY id ASC
@@ -1575,7 +1714,7 @@ def state():
             if left_limit is None:
                 sql = (
                     "SELECT id, room_id, sender_id, sender_user_id, sender_role, sender_name, text, "
-                    "emotion, created_at, positions_json FROM messages WHERE room_id = ? "
+                    "emotion, created_at, positions_json, card_json FROM messages WHERE room_id = ? "
                     "ORDER BY id ASC"
                 )
                 args = (active_room_id,)
@@ -1583,7 +1722,7 @@ def state():
                 # 나간 뒤에 남들이 나눈 말은 절대 보이지 않는다 (떠난 순간까지만)
                 sql = (
                     "SELECT id, room_id, sender_id, sender_user_id, sender_role, sender_name, text, "
-                    "emotion, created_at, positions_json FROM messages WHERE room_id = ? "
+                    "emotion, created_at, positions_json, card_json FROM messages WHERE room_id = ? "
                     "AND id <= ? ORDER BY id ASC"
                 )
                 args = (active_room_id, left_limit)
@@ -1625,6 +1764,7 @@ def state():
             app_version=APP_VERSION,
             is_owner=(role == "owner"),
             footer_link=footer_link_from_meta(conn),
+            app_cards=card_presets(),
         )
     finally:
         conn.close()
@@ -2151,6 +2291,17 @@ def send():
     client_msg_id = (body.get("client_msg_id") or "").strip() or None
     raw_emotion = body.get("emotion")
     emotion = raw_emotion if raw_emotion in EMOTIONS else None
+    raw_card = body.get("card")
+    card = None
+    if raw_card is not None:
+        card = clean_card(raw_card)
+        if card is None:
+            return jsonify(ok=False, error="카드 내용을 확인해 주세요. (분류·제목이 필요해요)"), 400
+    card_json = json.dumps(card, separators=(",", ":"), ensure_ascii=False) if card else ""
+
+    # 카드만 보내도 되고, 글과 함께 보내도 된다. 글 없이 카드만 오면 목록·알림용 짧은 글을 남긴다.
+    if not text and card:
+        text = (CARD_META[card["category"]]["badge"] + " " + card["title"]).strip()
 
     if not text:
         return jsonify(ok=False, error="보낼 말을 입력해 주세요."), 400
@@ -2214,8 +2365,8 @@ def send():
 
         cur = conn.execute(
             """
-            INSERT OR IGNORE INTO messages (room_id, sender_id, sender_user_id, sender_role, sender_name, text, emotion, client_msg_id, created_at, positions_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT OR IGNORE INTO messages (room_id, sender_id, sender_user_id, sender_role, sender_name, text, emotion, client_msg_id, created_at, positions_json, card_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 room_id,
@@ -2232,6 +2383,7 @@ def send():
                     separators=(",", ":"),
                     ensure_ascii=False,
                 ),
+                card_json,
             ),
         )
         # 보낸 사람은 방금 쓴 말까지는 읽은 상태가 된다 (내 말이 내 안 읽음으로 잡히지 않게)
@@ -2250,7 +2402,7 @@ def send():
             for m in conn.execute(
                 """
                 SELECT id, room_id, sender_id, sender_user_id, sender_role, sender_name, text,
-                       emotion, created_at, positions_json
+                       emotion, created_at, positions_json, card_json
                 FROM messages
                 WHERE room_id = ?
                 ORDER BY id ASC

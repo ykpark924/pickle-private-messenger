@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="2026.12.13-r18">
+<meta name="app-version" content="2026.12.13-r19">
 <title>전용 메신저</title>
 <style>
   :root {
@@ -202,7 +202,7 @@
   }
 
   /* 431~620px: 같은 이유로 '이름'·🎮 이름표를 접고 대화내역·꾸미기·아바타는 아이콘만
-     (이 구간은 🚀 '자체 빌드' 이름표가 들어갈 자리를 남긴다) */
+     (이 구간은 📲 '앱 설치' 이름표가 들어갈 자리를 남긴다) */
   @media (min-width: 431px) and (max-width: 620px) {
     #myNameBtn { display: none; }
     #historyBtn, #decoBtn, #avatarBtn { padding: 6px 7px; font-size: 0; }
@@ -237,7 +237,7 @@
     .game-btn-label { display: inline; }
   }
 
-  /* 🚀 자체 빌드 — 메인 화면 상단에 늘 보이는 빌드 버튼 (🎮 버튼과 같은 모양) */
+  /* 📲 앱 설치 — 메인 화면 상단에 늘 보이는 빌드 버튼 (🎮 버튼과 같은 모양) */
   .build-btn {
     display: inline-flex;
     align-items: center;
@@ -257,7 +257,7 @@
   }
   .build-btn:active { opacity: 0.75; }
   .build-btn-ico { font-size: 13px; line-height: 1; }
-  /* 이름표는 어느 폭에서도 늘 보인다 — 🚀 아이콘만 보이면 '재설치'인 줄 모른다는 지적
+  /* 이름표는 어느 폭에서도 늘 보인다 — 📲 아이콘만 보이면 '재설치'인 줄 모른다는 지적
      (360px 에서도 넘치지 않도록 좁은 화면에서는 글자·여백을 조금 조인다) */
   .build-btn-label {
     display: inline;
@@ -383,7 +383,7 @@
   .game-url-row .btn-pill { flex-shrink: 0; }
   .game-note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-muted); }
 
-  /* ---------- 🎮 바로 플레이 · 🚀 자체 빌드 패널 ---------- */
+  /* ---------- 🎮 바로 플레이 · 📲 앱 설치 패널 ---------- */
   .start-panel {
     display: flex;
     flex-direction: column;
@@ -1778,6 +1778,19 @@
   }
   .foot-edit:active { opacity: 0.7; }
   .foot-edit.hidden { display: none; }
+  /* 개발자 이름 — 모든 앱 공통 '원심무형' */
+  .foot-credit {
+    flex: 0 0 auto;
+    padding: 0 2px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--text-muted);
+    white-space: nowrap;
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
   /* 하단 링크 바꾸기 시트 */
   .foot-form { display: flex; flex-direction: column; gap: 10px; }
@@ -1884,6 +1897,221 @@
     opacity: 0.45;
     cursor: default;
   }
+
+  /* ---------- 📎 앱 카드 (🎮 게임 · ✈️ 여행 · 📝 기획) ---------- */
+  /* 입력줄 왼쪽의 작은 📎 — 누르면 카드 시트가 열린다. */
+  .clip-btn {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-muted);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 17px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .clip-btn:active { opacity: 0.7; }
+  .clip-btn:disabled { opacity: 0.45; cursor: default; }
+
+  /* 카드 시트 */
+  .card-sheet { gap: 9px; }
+  .card-quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .card-quick-btn {
+    appearance: none;
+    flex: 1 1 44%;
+    min-width: 0;
+    min-height: 38px;
+    padding: 7px 9px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--surface-muted);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.25;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    touch-action: manipulation;
+  }
+  .card-quick-btn.on {
+    border-color: var(--gold);
+    background: var(--gold-soft);
+  }
+  .card-quick-btn:active { opacity: 0.85; }
+  .card-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .card-field.hidden { display: none; }
+  .card-field-name {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--text-muted);
+  }
+  .card-field-name em { font-style: normal; font-size: 10px; font-weight: 700; opacity: 0.8; }
+  .card-field input,
+  .card-field textarea {
+    width: 100%;
+    min-width: 0;
+    padding: 10px 11px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--surface-muted);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    outline: none;
+    resize: none;
+  }
+  .card-field textarea { min-height: 54px; }
+  .card-field input:focus,
+  .card-field textarea:focus { border-color: var(--accent); }
+  .card-preview {
+    border: 1px dashed var(--border);
+    border-radius: 14px;
+    padding: 8px 10px 10px;
+    background: var(--surface-muted);
+  }
+  .card-preview-cap {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: var(--text-muted);
+    margin-bottom: 5px;
+  }
+  .card-err {
+    min-height: 12px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #d2393f;
+  }
+
+  /* 카드 한 장 — 말풍선·대화내역·미리보기가 같은 모양을 쓴다.
+     색은 부모에게서 받아(inherit) 흰 말풍선·노란 내 말·다크 대화내역 모두에 맞춘다. */
+  .appc { display: block; text-align: left; color: inherit; }
+  .appc-head {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .appc-badge {
+    flex: 0 0 auto;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(127, 127, 127, 0.2);
+    color: inherit;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .appc-code {
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding: 2px 5px;
+    border: 1px dashed currentColor;
+    border-radius: 6px;
+    color: inherit;
+    font-size: 9.5px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+    line-height: 1.4;
+    opacity: 0.78;
+    white-space: nowrap;
+  }
+  .appc-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-top: 3px;
+    font-size: 12.5px;
+    font-weight: 800;
+    line-height: 1.3;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .appc-sum {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-top: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.36;
+    white-space: pre-wrap;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    opacity: 0.76;
+  }
+  .appc-go {
+    display: block;
+    margin-top: 6px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background: rgba(21, 24, 28, 0.88);
+    color: #f7f8fa;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1.45;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* 말풍선은 손을 통과시키므로(pointer-events:none) 이 버튼만 직접 받는다 */
+    pointer-events: auto;
+  }
+  .appc-go:active { opacity: 0.82; }
+  .bubble.has-card { padding: 6px 7px 7px; }
+  .bubble.has-card .appc-title { font-size: 12.5px; }
+  .bubble.has-card .bubble-time { margin-top: 2px; padding: 0 2px; }
+  .hist-card { display: block; }
+  .hist-card .appc { margin-top: 3px; }
+  .hist-card .appc-badge {
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+  .hist-card .appc-code { color: var(--text-muted); opacity: 1; }
+  .hist-card .appc-title { font-size: 13px; }
+  .hist-card .appc-sum { opacity: 0.72; }
+  .hist-card .appc-go {
+    background: var(--accent);
+    color: #ffffff;
+  }
+  .card-preview .appc-badge {
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+  .card-preview .appc-code { color: var(--text-muted); opacity: 1; }
+  .card-preview .appc-go { background: var(--accent); color: #ffffff; }
 
   /* ---------- 아바타 편집기 ---------- */
   .modal {
@@ -3333,7 +3561,7 @@
     .topbar-actions .update-badge::before { content: "⬆"; font-size: 12px; }
   }
 
-  /* ---------- 🚀 자체 빌드 · 설치 파일(.zip) ---------- */
+  /* ---------- 📲 앱 설치 · 설치 파일(.zip) ---------- */
   /* 방 목록·사용법 안에 놓이는 입구 카드 (owner·member·viewer 모두에게 보인다) */
   .build-entry {
     display: flex;
@@ -3446,6 +3674,13 @@
     overflow-wrap: anywhere;
   }
   .build-hero-lead b { color: var(--text); }
+  .build-maker {
+    margin-top: 6px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    color: var(--text-muted);
+  }
 
   .build-dl {
     flex-shrink: 0;
@@ -3556,7 +3791,7 @@
   .build-sep::before,
   .build-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
-  /* 자체 빌드 — 가장 빠른 길: 피클이 연락처의 피클로 설치 파일을 직접 보낸다 */
+  /* 앱 설치 — 가장 빠른 길: 피클이 연락처의 피클로 설치 파일을 직접 보낸다 */
   .build-fast { flex-shrink: 0; display: flex; flex-direction: column; gap: 5px; }
   .build-fast.hidden { display: none; }
   .build-fast-head { display: flex; align-items: center; gap: 6px; padding-left: 2px; }
@@ -3693,6 +3928,98 @@
   .build-viewer.hidden { display: none; }
   .build-viewer b { color: var(--gold); }
 
+  /* ---------- 📲 보기 전용에서도 수락 없이 설치하는 문장 상자 ---------- */
+  /* 이 화면(보기 전용 링크)에서는 prompt: 링크·.zip 내려받기가 막혀서, GitHub 저장소 주소를
+     그대로 붙여 넣어 자기 피클에게 설치를 부탁하는 길만 남는다. */
+  .install-box {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 11px 11px 12px;
+    border: 1px solid var(--accent);
+    border-radius: 14px;
+    background: var(--accent-soft);
+    min-width: 0;
+  }
+  .install-box.hidden { display: none; }
+  .install-box-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .install-box-kicker {
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    color: var(--text);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .install-box-free {
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .install-cmd {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 58px;
+    padding: 9px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    font-family: JetBrains Mono, Pretendard, monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.5;
+    letter-spacing: 0;
+    outline: none;
+    resize: none;
+    white-space: pre-wrap;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .install-copy {
+    appearance: none;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 11px;
+    background: var(--accent);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .install-copy:active { opacity: 0.82; }
+  .install-copy.done { background: var(--gold, #c8a44a); color: #1a1408; }
+  .install-note {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--text-muted);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .install-note b { color: var(--text); }
+
   .build-alt {
     flex-shrink: 0;
     padding: 10px 11px;
@@ -3754,8 +4081,8 @@
       <button type="button" class="game-btn" id="gameBtn" title="용호유희 플레이" aria-label="용호유희 플레이">
         <span class="game-btn-ico" aria-hidden="true">🎮</span><span class="game-btn-label">용호유희</span>
       </button>
-      <button type="button" class="build-btn js-build-open" id="buildBtn" title="자체 빌드 · 재설치 파일(.zip) 내려받기" aria-label="자체 빌드 · 재설치 파일(.zip)">
-        <span class="build-btn-ico" aria-hidden="true">🚀</span><span class="build-btn-label">자체빌드</span>
+      <button type="button" class="build-btn js-build-open" id="buildBtn" title="앱 설치 · 내 피클에 이 앱 설치하기 / 재설치 파일(.zip)" aria-label="앱 설치">
+        <span class="build-btn-ico" aria-hidden="true">📲</span><span class="build-btn-label">앱 설치</span>
       </button>
       <button type="button" class="btn-pill icon-only" id="guideBtn" title="사용법" aria-label="사용법">?</button>
       <button type="button" class="btn-pill" id="historyBtn" title="대화내역" aria-label="대화내역">대화내역</button>
@@ -3830,7 +4157,7 @@
             <div class="room-gate-title">아직 들어온 방이 없어요</div>
             <p class="room-gate-sub" id="roomGateSub">초대받은 6자리 방 코드가 있어야 대화할 수 있어요. 코드 없이는 누구도 이 메신저로 먼저 말을 걸 수 없습니다.</p>
             <button type="button" class="room-gate-btn primary" id="roomGateJoin"><span aria-hidden="true">🔑</span> 6자리 방 코드로 입장</button>
-            <button type="button" class="room-gate-btn js-build-open" id="roomGateBuild"><span aria-hidden="true">🚀</span> 자체빌드</button>
+            <button type="button" class="room-gate-btn js-build-open" id="roomGateBuild"><span aria-hidden="true">📲</span> 앱 설치</button>
             <a class="contact-ask" id="roomGateContact" href="prompt:전용 메신저에서 피클 연락처로 대화 신청을 보내 주세요.">📨 피클 연락처로 대화 신청</a>
             <button type="button" class="room-gate-link" id="roomGateCreate">＋ 내가 새 방을 만들기</button>
           </div>
@@ -3883,6 +4210,7 @@
       </div>
       <div class="emo-bar" id="emoBar" role="group" aria-label="보낼 말에 얹을 표정"></div>
       <div class="text-bar">
+        <button type="button" class="clip-btn" id="appCardBtn" title="앱 카드 보내기 · 게임·여행·기획" aria-label="앱 카드 보내기">📎</button>
         <textarea class="text-input" id="textInput" rows="1" placeholder="보낼 말 입력"></textarea>
         <button type="submit" class="send-btn" id="sendBtn">보내기</button>
       </div>
@@ -3890,8 +4218,9 @@
 
     <footer class="footbar" id="footbar">
       <!-- @footer-link:start -->
-      <a class="foot-link" id="footLink" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener" title="🎮 제작자가 만든 용호유희도 플레이 해보기">🎮 제작자가 만든 용호유희도 플레이 해보기</a>
+      <a class="foot-link" id="footLink" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener" title="🎮 원심무형이 만든 용호유희도 플레이 해보기">🎮 원심무형이 만든 용호유희도 플레이 해보기</a>
       <!-- @footer-link:end -->
+      <span class="foot-credit" id="footCredit" title="만든 사람 · 원심무형">제작 · 원심무형</span>
       <button type="button" class="foot-edit hidden" id="footEditBtn" aria-label="하단 링크 바꾸기" title="하단 링크 바꾸기">⚙️</button>
     </footer>
   </section>
@@ -4118,11 +4447,11 @@
     <div class="room-list" id="roomList"></div>
 
     <div class="start-panel">
-      <a class="start-play" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">🎮 제작자가 만든 용호유희도 플레이 해보기</a>
+      <a class="start-play" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">🎮 원심무형이 만든 용호유희도 플레이 해보기</a>
       <button type="button" class="build-entry js-build-open">
-        <span class="build-entry-ico" aria-hidden="true">🚀</span>
+        <span class="build-entry-ico" aria-hidden="true">📲</span>
         <span class="build-entry-txt">
-          <b>자체 빌드</b>
+          <b>앱 설치</b>
           <small>내 피클에 한 번에 빌드 · .zip 백업도 있어요</small>
         </span>
         <span class="build-entry-chev" aria-hidden="true">›</span>
@@ -4201,6 +4530,55 @@
   </div>
 </div>
 
+<div class="modal" id="appCardModal">
+  <div class="modal-back" id="appCardBack"></div>
+  <div class="sheet card-sheet">
+    <div class="sheet-head">
+      <div>
+        <div class="sheet-title">📎 앱 카드 보내기</div>
+        <div class="sheet-sub">게임·여행·기획을 카드 한 장으로 지금 대화방에 붙여요</div>
+      </div>
+      <button type="button" class="btn-pill" id="appCardClose">닫기</button>
+    </div>
+
+    <div class="kind-row" id="cardTabs" role="group" aria-label="카드 종류">
+      <button type="button" class="kind-chip on" data-cat="game" aria-pressed="true">🎮 게임</button>
+      <button type="button" class="kind-chip" data-cat="travel" aria-pressed="false">✈️ 여행</button>
+      <button type="button" class="kind-chip" data-cat="plan" aria-pressed="false">📝 기획</button>
+    </div>
+
+    <div class="card-quick" id="cardQuick" role="group" aria-label="빠른 선택"></div>
+
+    <label class="card-field" for="cardTitle">
+      <span class="card-field-name">제목</span>
+      <input type="text" id="cardTitle" maxlength="60" placeholder="예: 용호유희 한 판" autocomplete="off">
+    </label>
+
+    <label class="card-field" for="cardSummary">
+      <span class="card-field-name">한 줄 소개 <em>선택 · 카드에 3줄까지 보여요</em></span>
+      <textarea id="cardSummary" rows="2" maxlength="240" placeholder="어떤 게임인지 · 하고 싶은 말 (선택)"></textarea>
+    </label>
+
+    <label class="card-field hidden" id="cardCodeField" for="cardCode">
+      <span class="card-field-name">공유 코드 <em>6자리 · 선택</em></span>
+      <input type="text" id="cardCode" maxlength="6" inputmode="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="ABC123">
+    </label>
+
+    <label class="card-field" for="cardUrl">
+      <span class="card-field-name">링크 <em>https:// 또는 pickle://mini-app</em></span>
+      <input type="text" id="cardUrl" maxlength="300" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="https://…">
+    </label>
+
+    <div class="card-preview">
+      <div class="card-preview-cap">카드 미리보기</div>
+      <div id="cardPreview"></div>
+    </div>
+
+    <div class="card-err" id="cardErr" role="status" aria-live="polite"></div>
+    <button type="button" class="btn-primary" id="cardSend">이 방에 카드 보내기</button>
+  </div>
+</div>
+
 <div class="modal" id="gameModal">
   <div class="modal-back" id="gameBack"></div>
   <div class="sheet game-sheet">
@@ -4216,10 +4594,10 @@
       <div class="game-hero-text">
         <div class="game-title">용호유희</div>
         <div class="game-sub">THE WAY OF BIG FURY</div>
-        <div class="game-caption">제작자가 만든 격투 액션 · 메신저와 함께 쓰는 미니게임</div>
+        <div class="game-caption">원심무형이 만든 격투 액션 · 메신저와 함께 쓰는 미니게임</div>
       </div>
     </div>
-    <a class="game-play" id="gamePlayLink" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">🎮 제작자가 만든 용호유희도 플레이 해보기</a>
+    <a class="game-play" id="gamePlayLink" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">🎮 원심무형이 만든 용호유희도 플레이 해보기</a>
     <div class="game-url-row">
       <textarea class="game-url" id="gameUrl" rows="2" readonly spellcheck="false" autocomplete="off" aria-label="용호유희 주소">https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/</textarea>
       <button type="button" class="btn-pill" id="gameCopy">주소 선택</button>
@@ -4227,9 +4605,9 @@
     <p class="game-note">주소를 길게 눌러 복사한 뒤 브라우저에 붙여넣으면 바로 열려요. 위 플레이 버튼을 누르면 한 번 확인 후 새 창으로 열립니다.</p>
     <div class="start-panel">
       <button type="button" class="build-entry js-build-open">
-        <span class="build-entry-ico" aria-hidden="true">🚀</span>
+        <span class="build-entry-ico" aria-hidden="true">📲</span>
         <span class="build-entry-txt">
-          <b>자체 빌드</b>
+          <b>앱 설치</b>
           <small>내 피클에 한 번에 빌드 · .zip 백업도 있어요</small>
         </span>
         <span class="build-entry-chev" aria-hidden="true">›</span>
@@ -4244,7 +4622,7 @@
   <div class="sheet build-sheet">
     <div class="sheet-head">
       <div>
-        <div class="sheet-title">🚀 자체 빌드</div>
+        <div class="sheet-title">📲 앱 설치</div>
         <div class="sheet-sub">이 메신저를 내 피클 계정에 그대로 하나 더 만들어요</div>
       </div>
       <button type="button" class="btn-pill" id="selfBuildClose">닫기</button>
@@ -4252,11 +4630,12 @@
 
     <div class="build-hero">
       <div class="build-hero-top">
-        <span class="build-hero-kicker">SELF BUILD KIT · 설치 상자</span>
+        <span class="build-hero-kicker">INSTALL KIT · 내 피클에 설치</span>
         <span class="build-hero-ver" id="buildVerChip">v…</span>
       </div>
       <div class="build-hero-title">한 번 누르면 내 메신저가 생겨요</div>
       <p class="build-hero-lead">위에서 아래로, <b>내 피클에게 한 번 부탁</b>하면 그대로 만들어 줘요. 6자리 코드 방 · 12×12 도트 아바타 · 🎮 용호유희까지 그대로 들어갑니다. 파일로 직접 만들려면 아래 <b>보조(.zip)</b>를 쓰세요.</p>
+      <div class="build-maker">제작 · 원심무형</div>
     </div>
 
     <!-- 1순위: 공개 저장소를 그대로 받아 내 계정에 만든다 (내려받기·올리기 없음) -->
@@ -4266,10 +4645,10 @@
         <span class="build-fast-note">파일 내려받기·올리기 없이 한 번에</span>
       </div>
       <a class="build-prime" id="buildPromptLink"
-         href="prompt:https://github.com/ykpark924/pickle-private-messenger 클론해서 mini-app create index.html 로 내 계정에 전용 메신저 자체 빌드해 줘.">
-        <span class="build-prime-ico" aria-hidden="true">🚀</span>
+         href="prompt:https://github.com/ykpark924/pickle-private-messenger 클론해서 mini-app create index.html 로 내 계정에 전용 메신저 설치해 줘.">
+        <span class="build-prime-ico" aria-hidden="true">📲</span>
         <span class="build-send-body">
-          <span class="build-send-title">내 피클로 바로 빌드 요청</span>
+          <span class="build-send-title">📲 내 피클에 이 앱 설치하기</span>
           <span class="build-send-sub">내 피클이 소스 그대로 내 계정에 만들어요 · 파일 올리기 없이</span>
         </span>
         <span class="build-send-chev" aria-hidden="true">›</span>
@@ -4309,7 +4688,18 @@
 
     <div class="build-viewer hidden" id="buildViewerNote">
       <b>지금은 보기 전용이라 .zip 을 만들 수 없어요.</b>
-      오른쪽 위 ⋯ → 사용 요청 → '함께 쓰기'를 받으면 내려받기가 열립니다. 대신 위 <b>🚀 내 피클로 바로 빌드 요청</b>은 지금 눌러도 돼요.
+      이 화면에서는 위 버튼(prompt:)도 막혀요. 오른쪽 위 ⋯ → 사용 요청 → '함께 쓰기'를 받거나,
+      아래 <b>설치 문장</b>을 복사해 본인 피클 채팅에 그대로 보내면 <b>수락 없이 바로</b> 설치됩니다.
+    </div>
+
+    <div class="install-box hidden" id="buildInstallBox">
+      <div class="install-box-head">
+        <span class="install-box-kicker">📲 수락 없이 바로 내 피클에 설치하기 (GitHub)</span>
+        <span class="install-box-free">승인 불필요</span>
+      </div>
+      <textarea class="install-cmd" id="buildInstallCmd" rows="3" readonly spellcheck="false" aria-label="설치 문장">https://github.com/ykpark924/pickle-private-messenger 클론해서 내 계정에 전용 메신저 설치해 줘.</textarea>
+      <button type="button" class="install-copy" data-copy="buildInstallCmd">문장 복사</button>
+      <p class="install-note">방장(<b>원심무형</b>)의 <b>함께 쓰기</b> 수락 없이도 위 문장을 본인 피클 채팅에 그대로 보내면 바로 설치됩니다!</p>
     </div>
 
     <ol class="build-steps">
@@ -4344,7 +4734,7 @@
     <form class="foot-form" id="footForm">
       <label class="foot-field">
         <span class="foot-field-name">표시 문구</span>
-        <input type="text" id="footLabelInput" maxlength="80" placeholder="예: 🎮 제작자가 만든 게임 해보기" autocomplete="off">
+        <input type="text" id="footLabelInput" maxlength="80" placeholder="예: 🎮 원심무형이 만든 게임 해보기" autocomplete="off">
         <span class="foot-field-sub" id="footLabelCount">0 / 80</span>
       </label>
       <label class="foot-field">
@@ -4378,11 +4768,11 @@
     </div>
 
     <div class="start-panel">
-      <a class="start-play" id="guidePlayLink" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">🎮 제작자가 만든 용호유희도 플레이 해보기</a>
+      <a class="start-play" id="guidePlayLink" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">🎮 원심무형이 만든 용호유희도 플레이 해보기</a>
       <button type="button" class="build-entry js-build-open">
-        <span class="build-entry-ico" aria-hidden="true">🚀</span>
+        <span class="build-entry-ico" aria-hidden="true">📲</span>
         <span class="build-entry-txt">
-          <b>자체 빌드</b>
+          <b>앱 설치</b>
           <small>내 피클에 한 번에 빌드 · .zip 백업도 있어요</small>
         </span>
         <span class="build-entry-chev" aria-hidden="true">›</span>
@@ -4406,6 +4796,17 @@
       </li>
     </ol>
 
+    <!-- 보기 전용에서도 수락 없이 설치하는 길 — prompt:·.zip 은 이 화면에서 막혀 있다 -->
+    <div class="install-box hidden" id="guideInstallBox">
+      <div class="install-box-head">
+        <span class="install-box-kicker">📲 수락 없이 바로 내 피클에 설치하기 (GitHub)</span>
+        <span class="install-box-free">승인 불필요</span>
+      </div>
+      <textarea class="install-cmd" id="guideInstallCmd" rows="3" readonly spellcheck="false" aria-label="설치 문장">https://github.com/ykpark924/pickle-private-messenger 클론해서 내 계정에 전용 메신저 설치해 줘.</textarea>
+      <button type="button" class="install-copy" data-copy="guideInstallCmd">문장 복사</button>
+      <p class="install-note">방장(<b>원심무형</b>)의 <b>함께 쓰기</b> 수락 없이도 위 문장을 본인 피클 채팅에 그대로 보내면 바로 설치됩니다!</p>
+    </div>
+
     <ol class="guide-steps hidden" id="guideNormalSteps">
       <li class="guide-first">
         <span class="guide-num">1</span>
@@ -4422,6 +4823,9 @@
       <li>
         <span class="guide-num">4</span>
         <div><b>말풍선 화살표·스크롤</b>로 대화 넘기기<span class="guide-sub">말풍선의 ‹ › 를 누르거나 말풍선을 위·아래·좌·우로 밀면 앞뒤 대화로 넘어가요. 최근 5분 대화는 말풍선에 <b>최근 5분</b> 표시가 붙어요</span></div>
+      </li>
+      <li>
+        <div><b>📎 앱 카드</b>로 게임·여행·기획을 붙이기<span class="guide-sub">입력줄 왼쪽 📎 을 누르면 게임·여행·기획 카드를 말풍선처럼 보내요</span></div>
       </li>
     </ol>
 
@@ -4746,6 +5150,20 @@
   var textInput = $("textInput");
   var sendBtn = $("sendBtn");
   var composer = $("composer");
+  var appCardBtn = $("appCardBtn");
+  var appCardModal = $("appCardModal");
+  var appCardBack = $("appCardBack");
+  var appCardClose = $("appCardClose");
+  var cardTabsEl = $("cardTabs");
+  var cardQuickEl = $("cardQuick");
+  var cardTitleEl = $("cardTitle");
+  var cardSummaryEl = $("cardSummary");
+  var cardCodeField = $("cardCodeField");
+  var cardCodeEl = $("cardCode");
+  var cardUrlEl = $("cardUrl");
+  var cardPreviewEl = $("cardPreview");
+  var cardErrEl = $("cardErr");
+  var cardSendBtn = $("cardSend");
   var avatarModal = $("avatarModal");
   var avatarBack = $("avatarBack");
   var avatarClose = $("avatarClose");
@@ -4842,6 +5260,10 @@
   var guideFinger = $("guideFinger");
   var guideViewerSteps = $("guideViewerSteps");
   var guideNormalSteps = $("guideNormalSteps");
+  var guideInstallBox = $("guideInstallBox");
+  var guideInstallCmd = $("guideInstallCmd");
+  var buildInstallBox = $("buildInstallBox");
+  var buildInstallCmd = $("buildInstallCmd");
   var guideNoticeBtn = $("guideNoticeBtn");
   var gameBtn = $("gameBtn");
   var gameModal = $("gameModal");
@@ -5149,11 +5571,13 @@
     if (guideTitle) guideTitle.textContent = view ? "보기 전용으로 열렸어요" : "사용 방법";
     if (guideSub) {
       guideSub.textContent = view
-        ? "아래 세 단계만 하면 이름·방 만들기·대화가 열려요"
+        ? "수락 없이 바로 설치하는 문장이 아래에 있어요 · 세 단계로 '함께 쓰기'도 열려요"
         : "세 단계만 하면 바로 대화할 수 있어요";
     }
     if (guideViewerSteps) guideViewerSteps.classList.toggle("hidden", !view);
     if (guideNormalSteps) guideNormalSteps.classList.toggle("hidden", view);
+    // 보기 전용으로 열렸으면 '수락 없이 설치' 문장 상자를 바로 보여 준다
+    if (guideInstallBox) guideInstallBox.classList.toggle("hidden", !view);
     if (guideFinger) guideFinger.classList.toggle("hidden", !view);
     if (guideOk) guideOk.textContent = view ? "닫고 둘러보기" : "알겠어요";
     if (guideModal) guideModal.classList.add("open");
@@ -5167,7 +5591,7 @@
   // ---------- 🎮 용호유희 게임 카드 ----------
   // 하단 고정 링크의 기본값. 자체 빌드(.zip)를 만들 때 api/bundle 이 그때 설정값으로
   // 이 줄과 맨 아래 마크업을 바꿔 넣으므로, 그 상자로 만든 사본도 같은 링크로 시작한다.
-  var FOOTER_LINK_DEFAULT = {"label": "🎮 제작자가 만든 용호유희도 플레이 해보기", "url": "https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/"};  // @footer-link
+  var FOOTER_LINK_DEFAULT = {"label": "🎮 원심무형이 만든 용호유희도 플레이 해보기", "url": "https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/"};  // @footer-link
   var GAME_URL = FOOTER_LINK_DEFAULT.url;
 
   function openGame() {
@@ -5183,8 +5607,8 @@
     if (gameModal) gameModal.classList.remove("open");
   }
 
-  // ---------- 🚀 자체 빌드 · 설치 파일(.zip) ----------
-  // 방 목록·사용법·게임 카드의 🚀 자체 빌드 카드가 이 시트를 연다.
+  // ---------- 📲 앱 설치 · 설치 파일(.zip) ----------
+  // 방 목록·사용법·게임 카드의 📲 앱 설치 카드가 이 시트를 연다.
   // 시트는 "내려받기 → 내 피클 채팅에 올리기 → 만들어 달라고 보내기" 세 단계만 보여 준다.
   var BUNDLE_FILE = "private-messenger.zip";
   var bundleReady = false;       // href(blob:) 가 붙어, 누르는 순간 바로 저장되는 상태
@@ -5244,6 +5668,7 @@
       buildVerChip.textContent = shortVerLabel(loadedVersion || serverVersion || PAGE_VERSION);
     }
     if (bundleSendWrap) bundleSendWrap.classList.toggle("hidden", viewerMode);
+    if (buildInstallBox) buildInstallBox.classList.toggle("hidden", !viewerMode);
     if (viewerMode) {
       if (buildViewerNote) buildViewerNote.classList.remove("hidden");
       setBuildDownload("locked");
@@ -5389,6 +5814,46 @@
     setStatus("주소를 골랐어요. 복사한 뒤(Ctrl+C 또는 길게 누르기) 브라우저에 붙여넣으면 바로 열립니다.");
   }
 
+  // ---------- 📲 보기 전용에서도 수락 없이 설치하는 문장 ----------
+  // 보기 전용 링크로 연 화면은 prompt: 링크도 .zip 내려받기도 막혀 있다.
+  // 그래서 GitHub 저장소 주소를 그대로 복사해 자기 피클 채팅에 보내는 길을 준다.
+  var INSTALL_CMD = "https://github.com/ykpark924/pickle-private-messenger 클론해서 내 계정에 전용 메신저 설치해 줘.";
+
+  function copyInstallCommand(id, btn) {
+    var el = document.getElementById(id);
+    var text = (el && el.value) || INSTALL_CMD;
+    try { el.focus(); el.select(); el.setSelectionRange(0, text.length); } catch (e) {}
+    var done = function () {
+      if (!btn) return;
+      if (!btn.getAttribute("data-label")) btn.setAttribute("data-label", btn.textContent);
+      btn.textContent = "✅ 골랐어요 · 복사해서 붙여넣기";
+      btn.classList.add("done");
+      if (btn._timer) clearTimeout(btn._timer);
+      btn._timer = setTimeout(function () {
+        btn.textContent = btn.getAttribute("data-label") || "문장 복사";
+        btn.classList.remove("done");
+      }, 2800);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        navigator.clipboard.writeText(text).then(done, done);
+        return;
+      } catch (e) {}
+    }
+    done();
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".install-copy"), function (btn) {
+    btn.addEventListener("click", function () {
+      copyInstallCommand(btn.getAttribute("data-copy"), btn);
+    });
+  });
+  [guideInstallCmd, buildInstallCmd].forEach(function (el) {
+    if (!el) return;
+    el.value = INSTALL_CMD;
+    el.addEventListener("focus", function () { try { el.select(); } catch (e) {} });
+  });
+
   // ---------- 🔗 하단 고정 링크 ----------
   // 메인 화면 맨 아래(입력줄 아래)에 늘 보이는 링크. 만든 사람이 ⚙️ 로 문구·주소를 바꾸고,
   // 바뀐 값은 백엔드 app_meta 에 남아 함께 쓰는 사람·보기 전용 화면에도 그대로 보인다.
@@ -5428,7 +5893,7 @@
   function footerPromptHref(link) {
     var tries;
     if (BUILD_REPO_URL) {
-      var head = BUILD_REPO_URL + " 클론해서 mini-app create index.html 로 내 계정에 전용 메신저 자체 빌드해 줘.";
+      var head = BUILD_REPO_URL + " 클론해서 mini-app create index.html 로 내 계정에 전용 메신저 설치해 줘.";
       tries = [
         head + " 하단 링크 " + link.url,
         head + " " + BUILD_PROMPT_HINT,
@@ -6004,7 +6469,8 @@
     }
     var msg = messages[idx];
     tlTipName.textContent = (idx + 1) + ". " + (msg.sender_name || "");
-    var body = (msg.text || "").replace(/\s+/g, " ");
+    var tipCard = validCard(msg.card);
+    var body = tipCard ? tipCard.title : (msg.text || "").replace(/\s+/g, " ");
     tlTipText.textContent = body.length > 40 ? body.slice(0, 40) + "…" : body;
     tlTip.classList.remove("hidden");
     var n = messages.length;
@@ -6167,6 +6633,7 @@
         ? "방 코드로 입장하면 말할 수 있어요"
         : (left ? "나간 방 · 보기 전용" : "보낼 말 입력");
     }
+    if (appCardBtn) appCardBtn.disabled = empty || left;
     if (leftBar) leftBar.classList.toggle("hidden", !left);
     if (leftSub && left) {
       leftSub.textContent = "나간 뒤에 남들이 나눈 말은 보이지 않아요. 다시 들어가려면 방장에게 새 코드를 받아야 해요.";
@@ -6978,7 +7445,7 @@
     var ai = activeIndex();
     var boundary = (unreadFrom[activeRoomId] === undefined) ? -1 : (parseInt(unreadFrom[activeRoomId], 10) || 0);
     var sig = activeRoomId + "|" + (myUserId || myRole) + "|" + avatarSig() + "|" + ai + "|" + boundary + "|" + JSON.stringify(messages.map(function (m) {
-      return [m.id, isMineOf(m) ? 1 : 0, m.sender_name, m.text, m.emotion || ""];
+      return [m.id, isMineOf(m) ? 1 : 0, m.sender_name, m.text, m.emotion || "", m.card ? cardSig(m.card) : ""];
     }));
     if (sig === lastMsgsSig) return;
     lastMsgsSig = sig;
@@ -7007,10 +7474,13 @@
         markEl.textContent = "여기까지 읽음";
         historyList.appendChild(markEl);
       }
-      var row = document.createElement("button");
-      row.type = "button";
+      // 카드 안에 링크(<a>)를 넣어야 해서 줄은 <div role="button"> 로 만든다
+      // (버튼 안에 링크를 넣으면 브라우저가 링크를 버튼 일부로 삼켜 누를 수 없다)
+      var row = document.createElement("div");
       row.className = "hist-row" + (isMine ? " mine" : "") + (idx === ai ? " active" : "") +
         (isNew && !isMine ? " unread" : "");
+      row.setAttribute("role", "button");
+      row.setAttribute("tabindex", "0");
 
       var av = document.createElement("span");
       av.className = "msg-av hist-av";
@@ -7053,14 +7523,26 @@
       }
 
       var textEl = document.createElement("span");
-      textEl.className = "hist-text";
-      textEl.textContent = msg.text;
+      var histCard = validCard(msg.card);
+      if (histCard) {
+        textEl.className = "hist-card";
+        textEl.appendChild(buildCardNode(histCard));
+      } else {
+        textEl.className = "hist-text";
+        textEl.textContent = msg.text;
+      }
 
       body.appendChild(head);
       body.appendChild(textEl);
       row.appendChild(av);
       row.appendChild(body);
       row.addEventListener("click", function () {
+        closeHistory();
+        setView(idx);
+      });
+      row.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
         closeHistory();
         setView(idx);
       });
@@ -7181,6 +7663,123 @@
     }
   }
 
+  // ---------- 앱 카드 (🎮 게임 · ✈️ 여행 · 📝 기획) ----------
+  // 카드는 messages 의 card 필드로 온다. 모든 글은 textContent 로만 넣고(원시 innerHTML 없음),
+  // 링크는 https:// · pickle://mini-app 두 가지만 <a href> 로 연다.
+  var CARD_META = {
+    game: { badge: "🎮 게임", action: "게임 열기" },
+    travel: { badge: "✈️ 여행", action: "계획 열기" },
+    plan: { badge: "📝 기획", action: "기획안 열기" }
+  };
+  // 서버(app.py)가 내려 주는 app_cards 가 오기 전에도 시트가 바로 열리게 하는 기본값.
+  // 주소의 원본은 mini-apps/_shared/dev_app_list.json → dev_app_list.py 한 곳이다.
+  var CARD_PRESET_DEFAULTS = {
+    game: [
+      { id: "game-yongho-yuhui", title: "용호유희",
+        url: "https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" },
+      { id: "mini-app-arcade", title: "게임 공유 플랫폼",
+        url: "pickle://mini-app?id=d69b7610-8dbd-4e99-a4c8-443155802c20" }
+    ],
+    travel: [
+      { id: "mini-app-travel-planner", title: "여행 계획 및 비용",
+        url: "pickle://mini-app?id=cb5ad903-4dd3-49af-a761-adb469ee206b" }
+    ],
+    plan: [
+      { id: "mini-app-plan-studio", title: "기획안 정리소",
+        url: "pickle://mini-app?id=ff4c020e-8b98-4077-a961-9170ee1b75e4" }
+    ]
+  };
+  var CARD_SUMMARY_HINT = {
+    game: "어떤 게임인지 · 하고 싶은 말 (선택)",
+    travel: "일정·숙소·정산 요약을 붙여넣어요 (선택)",
+    plan: "기획 요약 · 다음 할 일 (선택)"
+  };
+  var cardPresets = { game: [], travel: [], plan: [] };
+  var cardCat = "game";
+  var cardPicked = "";       // 지금 고른 빠른 선택 id
+
+  function cardMetaOf(cat) {
+    return CARD_META[cat] || CARD_META.game;
+  }
+
+  function safeCardUrl(u) {
+    u = String(u || "").trim();
+    if (/^https:\/\/[^\s<>"']{1,280}$/.test(u)) return u;
+    if (/^pickle:\/\/mini-app\?id=[0-9a-fA-F-]{8,64}$/.test(u)) return u;
+    return "";
+  }
+
+  // 저장된 카드를 화면이 믿고 쓸 수 있게 한 번 더 다듬는다 (서버가 이미 검사하지만
+  // 예전 저장값·손으로 넣은 값도 있을 수 있다). 쓸 수 없으면 null.
+  function validCard(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var cat = typeof raw.category === "string" ? raw.category : "";
+    if (!CARD_META[cat]) return null;
+    var title = String(raw.title || "").trim();
+    if (!title) return null;
+    var code = String(raw.code || "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) code = "";
+    return {
+      category: cat,
+      title: title.slice(0, 60),
+      summary: String(raw.summary || "").trim().slice(0, 240),
+      code: code,
+      action_label: String(raw.action_label || "").trim().slice(0, 20) || cardMetaOf(cat).action,
+      action_url: safeCardUrl(raw.action_url)
+    };
+  }
+
+  // 카드가 바뀌었는지 가리는 짧은 서명 (대화내역 다시 그리기 판단용)
+  function cardSig(raw) {
+    var c = validCard(raw);
+    if (!c) return "";
+    return [c.category, c.title, c.summary, c.code, c.action_label, c.action_url].join("~");
+  }
+
+  // 카드 한 장을 그린다. 말풍선·대화내역·미리보기가 같은 모양을 쓴다.
+  function buildCardNode(card, opts) {
+    opts = opts || {};
+    var meta = cardMetaOf(card.category);
+    var wrap = document.createElement("span");
+    wrap.className = "appc";
+    var head = document.createElement("span");
+    head.className = "appc-head";
+    var badge = document.createElement("span");
+    badge.className = "appc-badge";
+    badge.textContent = meta.badge;
+    head.appendChild(badge);
+    if (card.code) {
+      var codeEl = document.createElement("span");
+      codeEl.className = "appc-code";
+      codeEl.textContent = card.code;
+      codeEl.title = "공유 코드 " + card.code;
+      head.appendChild(codeEl);
+    }
+    wrap.appendChild(head);
+    var titleEl = document.createElement("span");
+    titleEl.className = "appc-title";
+    titleEl.textContent = card.title;
+    wrap.appendChild(titleEl);
+    if (card.summary) {
+      var sumEl = document.createElement("span");
+      sumEl.className = "appc-sum";
+      sumEl.textContent = card.summary;
+      wrap.appendChild(sumEl);
+    }
+    if (card.action_url) {
+      var go = document.createElement("a");
+      go.className = "appc-go";
+      go.href = card.action_url;
+      go.target = "_blank";
+      go.rel = "noopener noreferrer";
+      go.textContent = (opts.label || card.action_label || meta.action) + " ›";
+      // 말풍선·대화내역 줄의 자기 클릭(다음 대화·닫기)을 받지 않게 한다
+      go.addEventListener("click", function (e) { e.stopPropagation(); });
+      wrap.appendChild(go);
+    }
+    return wrap;
+  }
+
   function setBubble(node, msg, faded) {
     var bubble = node.querySelector(".bubble");
     if (!bubble) return;
@@ -7190,21 +7789,29 @@
       bubble.classList.add("hidden");
       bubble.classList.remove("mine");
       bubble.classList.remove("faded");
+      bubble.classList.remove("has-card");
       bubble.setAttribute("data-emo", "");
       return;
     }
     clearBubbleBody(bubble);
     var emoteKey = validEmotion(msg.emotion);
-    var t = document.createElement("span");
-    t.className = "bubble-text";
-    if (emoteKey) {
-      var be = document.createElement("span");
-      be.className = "bubble-emo";
-      be.textContent = emoteMeta(emoteKey).emoji;
-      t.appendChild(be);
+    var card = validCard(msg.card);
+    bubble.classList.toggle("has-card", !!card);
+    if (card) {
+      // 카드에는 제목·소개·버튼이 이미 있어서 글(text)은 다시 적지 않는다
+      bubble.insertBefore(buildCardNode(card), nav);
+    } else {
+      var t = document.createElement("span");
+      t.className = "bubble-text";
+      if (emoteKey) {
+        var be = document.createElement("span");
+        be.className = "bubble-emo";
+        be.textContent = emoteMeta(emoteKey).emoji;
+        t.appendChild(be);
+      }
+      t.appendChild(document.createTextNode(msg.text || ""));
+      bubble.insertBefore(t, nav);
     }
-    t.appendChild(document.createTextNode(msg.text || ""));
-    bubble.insertBefore(t, nav);
     var tm = document.createElement("span");
     tm.className = "bubble-time";
     tm.textContent = fmtStamp(msg.created_at);
@@ -9322,7 +9929,7 @@
   var updateDismissed = false;
   var DRAFT_KEY = "pm_draft_v1";
   // 서버 응답이 오기 전에도 페이지 자체 버전을 보여 준다 (app.py의 APP_VERSION과 함께 올린다)
-  var PAGE_VERSION = "2026.12.13-r18";
+  var PAGE_VERSION = "2026.12.13-r19";
   try {
     var mv = document.querySelector('meta[name="app-version"]');
     if (mv && mv.getAttribute("content")) PAGE_VERSION = mv.getAttribute("content");
@@ -9445,6 +10052,18 @@
   var NOTICE_SEEN_PREFIX = "pm_notice_seen:";
   var RELEASES = [
     {
+      v: "2026.12.13-r19",
+      when: "2026-12-13",
+      title: "📎 앱 카드 · 🎮✈️📝을 대화방에 · 📲 앱 설치",
+      items: [
+        "입력줄 왼쪽 📎 을 누르면 게임·여행·기획을 카드 한 장으로 보내요.",
+        "카드에는 분류 배지·제목·소개(3줄)·6자리 공유 코드·링크 버튼이 들어가고, 지난 대화에서도 그대로 보여요.",
+        "자체빌드를 알기 쉬운 📲 앱 설치로 바꿨습니다 (상단·방 목록·사용법·게임 창 모두).",
+        "만든 사람 이름을 원심무형으로 통일했어요 (아래 하단·용호유희·📲 앱 설치 창).",
+        "바뀐 내용은 설치 파일(.zip)·자체 빌드·공개 저장소까지 같이 담겨 새로 설치해도 그대로예요."
+      ]
+    },
+    {
       v: "2026.12.13-r18",
       when: "2026-12-13",
       title: "버전업 공지 · 이전 공지 모아보기",
@@ -9505,9 +10124,9 @@
     {
       v: "2026.12.13-r12",
       when: "2026-12-13",
-      title: "메인 상단 🚀 자체빌드 버튼",
+      title: "메인 상단 📲 앱 설치 버튼",
       items: [
-        "이미 쓰고 있던 사람도 상단 🚀 자체빌드로 바로 설치 파일을 받아요.",
+        "이미 쓰고 있던 사람도 상단 📲 앱 설치로 바로 설치 파일을 받아요.",
         "방장 수락 없이 내 피클에 같은 메신저를 새로 만들 수 있어요."
       ]
     },
@@ -9769,6 +10388,7 @@
         myRole = data.role || "owner";
         footerRoleKnown = true;
         if (data.footer_link) applyFooterLink(data.footer_link);
+        if (data.app_cards) setCardPresets(data.app_cards);
         syncFooterEdit();
         myUserId = typeof data.my_user_id === "string" ? data.my_user_id : "";
         if (typeof data.my_name === "string") myName = data.my_name.trim();
@@ -9832,6 +10452,181 @@
         // 보기 전용 화면에서는 배너가 이미 설명하므로 연결 문구를 겹치지 않는다
         if (!isPoll && !viewerMode) setStatus("연결을 확인해 주세요");
       });
+  }
+
+  // ---------- 📎 앱 카드 시트 ----------
+  // 카드 한 장을 골라(게임·여행·기획) 지금 대화방에 바로 보낸다.
+  // 빠른 선택 주소는 app.py 가 dev_app_list(공용 목록)에서 내려 주는 app_cards 를 쓴다.
+  function cardPresetList(cat) {
+    var rows = cardPresets[cat];
+    if (rows && rows.length) return rows;
+    return CARD_PRESET_DEFAULTS[cat] || [];
+  }
+
+  function setCardPresets(raw) {
+    if (!raw || typeof raw !== "object") return;
+    var next = { game: [], travel: [], plan: [] };
+    ["game", "travel", "plan"].forEach(function (cat) {
+      var list = raw[cat];
+      if (!Array.isArray(list)) return;
+      list.forEach(function (it) {
+        if (!it || typeof it !== "object") return;
+        var title = String(it.title || "").trim();
+        var url = safeCardUrl(it.url);
+        if (!title || !url) return;
+        next[cat].push({ id: String(it.id || ""), title: title.slice(0, 60), url: url });
+      });
+    });
+    cardPresets = next;
+    if (appCardModal && appCardModal.classList.contains("open")) renderCardQuick();
+  }
+
+  function renderCardQuick() {
+    if (!cardQuickEl) return;
+    cardQuickEl.textContent = "";
+    var list = cardPresetList(cardCat);
+    list.forEach(function (item) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "card-quick-btn" + (cardPicked === item.id ? " on" : "");
+      b.textContent = item.title;
+      b.title = item.title + " · " + (item.url.indexOf("pickle://") === 0 ? "피클 미니앱" : item.url);
+      b.addEventListener("click", function () { pickCardPreset(item); });
+      cardQuickEl.appendChild(b);
+    });
+    cardQuickEl.classList.toggle("hidden", !list.length);
+  }
+
+  function pickCardPreset(item) {
+    cardPicked = item.id || "";
+    cardTitleEl.value = item.title;
+    cardUrlEl.value = item.url;
+    cardErrEl.textContent = "";
+    renderCardQuick();
+    renderCardPreview();
+  }
+
+  function setCardCat(cat) {
+    if (!CARD_META[cat]) cat = "game";
+    cardCat = cat;
+    Array.prototype.forEach.call(cardTabsEl.querySelectorAll(".kind-chip"), function (chip) {
+      var on = chip.getAttribute("data-cat") === cat;
+      chip.classList.toggle("on", on);
+      chip.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    cardCodeField.classList.toggle("hidden", cat !== "plan");
+    cardSummaryEl.placeholder = CARD_SUMMARY_HINT[cat] || "";
+    // 종류를 바꾸면 그 종류의 첫 빠른 선택으로 채운다 (제목·링크가 바로 준비됨)
+    var list = cardPresetList(cat);
+    cardTitleEl.value = list.length ? list[0].title : "";
+    cardUrlEl.value = list.length ? list[0].url : "";
+    cardCodeEl.value = "";
+    cardSummaryEl.value = "";
+    cardPicked = list.length ? (list[0].id || "") : "";
+    cardErrEl.textContent = "";
+    renderCardQuick();
+    renderCardPreview();
+  }
+
+  function cardDraft() {
+    return validCard({
+      category: cardCat,
+      title: cardTitleEl.value,
+      summary: cardSummaryEl.value,
+      code: cardCat === "plan" ? cardCodeEl.value : "",
+      action_label: cardMetaOf(cardCat).action,
+      action_url: cardUrlEl.value
+    });
+  }
+
+  function renderCardPreview() {
+    if (!cardPreviewEl) return;
+    cardPreviewEl.textContent = "";
+    var card = cardDraft();
+    if (!card) {
+      var ph = document.createElement("div");
+      ph.className = "card-preview-cap";
+      ph.textContent = "제목을 적으면 카드 모양이 여기에 보여요";
+      cardPreviewEl.appendChild(ph);
+      return;
+    }
+    cardPreviewEl.appendChild(buildCardNode(card));
+  }
+
+  function openAppCard() {
+    if (viewerBlocked(VIEWER_SAVE_MSG)) return;
+    if (!activeRoomId) { setStatus("먼저 대화방을 골라 주세요."); return; }
+    if (isLeftRoom(activeRoom())) { setStatus("나간 방에는 카드를 보낼 수 없어요."); return; }
+    if (play.on) stopPlay();
+    if (appCardModal) appCardModal.classList.add("open");
+    setCardCat(cardCat);
+    try { cardTitleEl.focus(); } catch (e) {}
+  }
+
+  function closeAppCard() {
+    if (appCardModal) appCardModal.classList.remove("open");
+  }
+
+  var cardSending = false;
+  function sendAppCard() {
+    if (cardSending) return;
+    if (viewerBlocked(VIEWER_SAVE_MSG)) return;
+    if (!activeRoomId) { cardErrEl.textContent = "먼저 대화방을 골라 주세요."; return; }
+    if (isLeftRoom(activeRoom())) { cardErrEl.textContent = "나간 방에는 카드를 보낼 수 없어요."; return; }
+    if (!myName) { cardErrEl.textContent = "먼저 내 이름을 설정해 주세요."; return; }
+    var card = cardDraft();
+    if (!card) {
+      cardErrEl.textContent = "제목을 적어 주세요.";
+      try { cardTitleEl.focus(); } catch (e) {}
+      return;
+    }
+    var typedUrl = String(cardUrlEl.value || "").trim();
+    if (typedUrl && !card.action_url) {
+      cardErrEl.textContent = "링크는 https:// 또는 pickle://mini-app 만 쓸 수 있어요.";
+      try { cardUrlEl.focus(); } catch (e) {}
+      return;
+    }
+    cardErrEl.textContent = "";
+    cardSending = true;
+    if (cardSendBtn) cardSendBtn.disabled = true;
+    postJSON("api/send", {
+      room_id: activeRoomId,
+      card: card,
+      text: card.summary || "",
+      client_msg_id: Date.now() + "-card-" + Math.random().toString(36).slice(2, 9)
+    })
+      .then(function (res) {
+        if (!res.ok || !res.data || !res.data.ok) {
+          cardErrEl.textContent = (res.data && res.data.error) || "카드를 보내지 못했어요.";
+          return;
+        }
+        afterMessagesSent(res.data);
+        closeAppCard();
+        setStatus("");
+      })
+      .catch(function () {
+        cardErrEl.textContent = "전송에 실패했어요. 연결을 확인해 주세요.";
+      })
+      .then(function () {
+        cardSending = false;
+        if (cardSendBtn) cardSendBtn.disabled = false;
+      });
+  }
+
+  // 보낸 뒤 화면 맞추기 — 입력줄 전송과 카드 전송이 같은 길을 쓴다
+  function afterMessagesSent(data) {
+    messages = data.messages || [];
+    noteLatestFromMessages(messages);
+    if (data.now) serverNow = data.now;
+    viewIdx = -1;
+    pendingNewCount = 0;
+    lastMsgsSig = "";
+    renderHistory();
+    renderAvatarsLayer();
+    clampBubbles();
+    updateScrub();
+    renderUnreadUI();
+    maybeMarkActiveRead();
   }
 
   // ---------- 이벤트 ----------
@@ -9919,20 +10714,9 @@
         textInput.value = "";
         autoResize();
         clearDraft();
-        messages = res.data.messages || [];
-        noteLatestFromMessages(messages);
-        if (res.data.now) serverNow = res.data.now;
         // 한 번 보냈으면 다시 기본(이모션 없음)으로 돌아간다
         setComposeEmotion("");
-        viewIdx = -1;
-        pendingNewCount = 0;
-        lastMsgsSig = "";
-        renderHistory();
-        renderAvatarsLayer();
-        clampBubbles();
-        updateScrub();
-        renderUnreadUI();
-        maybeMarkActiveRead();
+        afterMessagesSent(res.data);
         textInput.focus();
       })
       .catch(function () {
@@ -9954,6 +10738,28 @@
   historyBtn.addEventListener("click", openHistory);
   historyClose.addEventListener("click", closeHistory);
   historyBack.addEventListener("click", closeHistory);
+
+  // 📎 앱 카드 시트
+  if (appCardBtn) appCardBtn.addEventListener("click", openAppCard);
+  if (appCardBack) appCardBack.addEventListener("click", closeAppCard);
+  if (appCardClose) appCardClose.addEventListener("click", closeAppCard);
+  if (cardSendBtn) cardSendBtn.addEventListener("click", sendAppCard);
+  if (cardTabsEl) {
+    Array.prototype.forEach.call(cardTabsEl.querySelectorAll(".kind-chip"), function (chip) {
+      chip.addEventListener("click", function () {
+        if (cardCat === chip.getAttribute("data-cat")) return;
+        setCardCat(chip.getAttribute("data-cat"));
+      });
+    });
+  }
+  [cardTitleEl, cardSummaryEl, cardCodeEl, cardUrlEl].forEach(function (el) {
+    if (!el) return;
+    el.addEventListener("input", function () {
+      if (el === cardUrlEl) cardPicked = "";
+      renderCardQuick();
+      renderCardPreview();
+    });
+  });
 
   roomPickBtn.addEventListener("click", openRoomModal);
   if (newMsgPill) {
