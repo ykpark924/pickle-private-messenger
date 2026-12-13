@@ -24,7 +24,23 @@ THEME_LABEL = "임시 테마 · 용쟁호투 5-4 감옥"
 THEME_IDS = (THEME_ID,)
 
 # 화면이 새 버전을 알아채는 데 쓰는 버전 문자열. 페이지를 고쳐 배포할 때마다 올린다.
-APP_VERSION = "2026.12.13-r15"
+APP_VERSION = "2026.12.13-r17"
+
+# --- 단체방 (최대 8명) ------------------------------------------------------
+# 1:1 방(max_members 2)은 예전 그대로 두고, 새 단체방만 8명까지 들어온다.
+GROUP_MAX = 8
+# 단체방에 들어온 사람이 서는 자리 (index.html의 GROUP_SPOTS와 같은 값).
+# 방 안(걸을 수 있는 구역) 안쪽에서 서로 겹치지 않게 8곳을 나눠 둔다.
+GROUP_SPOTS = [
+    {"x": 0.50, "y": 0.90},
+    {"x": 0.24, "y": 0.87},
+    {"x": 0.76, "y": 0.87},
+    {"x": 0.34, "y": 0.44},
+    {"x": 0.62, "y": 0.44},
+    {"x": 0.30, "y": 0.26},
+    {"x": 0.66, "y": 0.26},
+    {"x": 0.62, "y": 0.64},
+]
 
 # --- 하단 고정 링크 ---------------------------------------------------------
 # 메인 화면 맨 아래(입력줄 아래)에 늘 보이는 링크. 만든 사람(owner)이 앱 안에서 문구·주소를
@@ -188,9 +204,70 @@ def get_db():
     ensure_column(conn, "rooms", "host_user_id", "TEXT NOT NULL DEFAULT ''")
     ensure_column(conn, "rooms", "guest_user_id", "TEXT NOT NULL DEFAULT ''")
     ensure_column(conn, "rooms", "invite_code", "TEXT NOT NULL DEFAULT ''")
+    # 단체방 정원. 기존 방은 2(1:1)로 남아 예전 그대로 동작한다.
+    ensure_column(conn, "rooms", "max_members", "INTEGER NOT NULL DEFAULT 2")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_rooms_invite_code ON rooms(invite_code)"
     )
+
+    # --- 단체방 구성원 (1:1 방도 방장·참여자를 여기에 함께 남긴다) -------------
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS room_members (
+            room_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'member',
+            joined_at INTEGER NOT NULL,
+            PRIMARY KEY (room_id, user_id)
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_room_members_room ON room_members(room_id, joined_at)"
+    )
+    # --- 나간 사람의 추억 보관함 ------------------------------------------------
+    # 단체방에서 나간 사람은 그 방에 다시 말을 보낼 수 없지만, 나가기 전까지의 대화는
+    # 읽기 전용으로 다시 볼 수 있다. left_at_msg_id 가 '떠난 순간의 마지막 메시지'다.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS room_left_archives (
+            room_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            left_at_msg_id INTEGER NOT NULL DEFAULT 0,
+            left_at INTEGER NOT NULL DEFAULT 0,
+            label TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (room_id, user_id)
+        )
+        """
+    )
+    # 한 번만: 이미 있는 코드 방(방장·참여자)을 구성원 표에 채워 둔다.
+    if meta_value(conn, "migr_room_members") != "1":
+        try:
+            for r in conn.execute(
+                "SELECT room_id, host_user_id, guest_user_id, updated_at FROM rooms"
+            ).fetchall():
+                host = r["host_user_id"] or ""
+                if not host:
+                    continue
+                joined = int(r["updated_at"] or 0)
+                conn.execute(
+                    "INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at) "
+                    "VALUES (?, ?, 'host', ?)",
+                    (r["room_id"], host, joined),
+                )
+                guest = r["guest_user_id"] or ""
+                if guest:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at) "
+                        "VALUES (?, ?, 'guest', ?)",
+                        (r["room_id"], guest, joined),
+                    )
+            conn.execute(
+                "INSERT INTO app_meta (k, v) VALUES ('migr_room_members', '1') "
+                "ON CONFLICT(k) DO UPDATE SET v = excluded.v"
+            )
+        except sqlite3.OperationalError:
+            pass
 
     # 한 번만: 예전 메시지의 sender_user_id를 sender_id 값으로 채운다.
     if meta_value(conn, "migr_sender_uid") != "1":
@@ -422,6 +499,8 @@ def footer_link_for_request():
 # --- 읽음 상태 ---------------------------------------------------------------
 def room_participants(conn, row, owner_id):
     """그 방에 있는 사람들의 user_id. 같은 방의 두 사람에게만 읽음 상태를 만든다."""
+    if is_group_room(row):
+        return group_member_ids(conn, row["room_id"])
     host = row["host_user_id"] or ""
     if host:
         people = [host, row["guest_user_id"] or ""]
@@ -520,7 +599,9 @@ def store_read(conn, user_id, room_id, msg_id, now):
 # --- 방 종류·권한 -----------------------------------------------------------
 # 기존 방: host_user_id == ''  (예전처럼 방 주인(owner) ↔ room_id(초대받은 사람) 1:1)
 # 새 방  : host_user_id != ''  (누구나 만든 방, 6자리 코드로 한 사람이 입장)
-ROOM_COLS = "room_id, label, created_at, updated_at, host_user_id, guest_user_id, invite_code"
+ROOM_COLS = (
+    "room_id, label, created_at, updated_at, host_user_id, guest_user_id, invite_code, max_members"
+)
 
 
 def room_row(conn, room_id):
@@ -535,10 +616,71 @@ def is_new_room(row):
     return bool(row is not None and (row["host_user_id"] or ""))
 
 
-def can_access_room(row, caller_id, caller_role):
+def room_max_members(row):
+    """이 방의 정원. 기존 방·1:1 방은 2, 단체방은 최대 8."""
+    if row is None:
+        return 2
+    try:
+        raw = row["max_members"]
+    except (IndexError, KeyError):
+        return 2
+    try:
+        value = int(raw or 2)
+    except (TypeError, ValueError):
+        return 2
+    return GROUP_MAX if value > 2 else 2
+
+
+def is_group_room(row):
+    return room_max_members(row) > 2
+
+
+def group_member_rows(conn, room_id):
+    return conn.execute(
+        "SELECT user_id, role, joined_at FROM room_members WHERE room_id = ? "
+        "ORDER BY joined_at ASC, rowid ASC",
+        (room_id,),
+    ).fetchall()
+
+
+def group_member_ids(conn, room_id):
+    return [r["user_id"] for r in group_member_rows(conn, room_id)]
+
+
+def is_group_member(conn, room_id, user_id):
+    if not user_id:
+        return False
+    row = conn.execute(
+        "SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ? LIMIT 1",
+        (room_id, user_id),
+    ).fetchone()
+    return row is not None
+
+
+def member_count(conn, row):
+    """지금 이 방에 있는 사람 수 (방장 포함)."""
+    if row is None:
+        return 0
+    if is_group_room(row):
+        got = conn.execute(
+            "SELECT COUNT(*) AS c FROM room_members WHERE room_id = ?", (row["room_id"],)
+        ).fetchone()
+        count = int(got["c"] or 0) if got is not None else 0
+        # 구성원 표가 비어 있는 예전 단체방은 방장 한 사람으로 센다
+        return count if count else (1 if (row["host_user_id"] or "") else 0)
+    if is_new_room(row):
+        return 1 + (1 if (row["guest_user_id"] or "") else 0)
+    return 2 if meta_value(conn, "owner_user") else 1
+
+
+def can_access_room(conn, row, caller_id, caller_role):
     """이 사람이 그 방에 들어갈 수 있는가. 남의 방은 절대 열리지 않는다."""
     if row is None:
         return False
+    if is_group_room(row):
+        if caller_id == (row["host_user_id"] or ""):
+            return True
+        return is_group_member(conn, row["room_id"], caller_id)
     host = row["host_user_id"] or ""
     if host:
         return caller_id == host or caller_id == (row["guest_user_id"] or "")
@@ -572,8 +714,52 @@ def person_pairs(conn, row, caller_id, caller_role):
     return [("member", row["room_id"]), ("owner", caller_id)]
 
 
+def group_people(conn, row, caller_id):
+    """단체방 사람 전원의 이름/아바타/위치. 자리를 아직 옮기지 않은 사람은 분산 자리에 선다."""
+    room_id = row["room_id"]
+    positions = {}
+    for r in conn.execute(
+        "SELECT user_id, x, y, updated_at FROM room_avatars WHERE room_id = ?", (room_id,)
+    ).fetchall():
+        positions[r["user_id"]] = r
+
+    people = []
+    for idx, mrow in enumerate(group_member_rows(conn, room_id)):
+        uid = mrow["user_id"]
+        pref = pref_of(conn, uid)
+        name = ((pref["display_name"] if pref else "") or "").strip()
+        is_me = (uid == caller_id)
+        is_host = (mrow["role"] == "host")
+        if not name:
+            if is_me:
+                name = "나"
+            elif is_host:
+                name = "방장"
+            else:
+                name = "참여자 %d" % (idx + 1)
+        avatar = ((pref["avatar_data"] if pref else "") or "")
+        pos = positions.get(uid)
+        spot = GROUP_SPOTS[idx % len(GROUP_SPOTS)]
+        people.append(
+            {
+                "role": "host" if is_host else "member",
+                "user_id": uid,
+                "is_me": is_me,
+                "is_host": is_host,
+                "name": name[:24],
+                "avatar": avatar,
+                "x": round(float(pos["x"]), 4) if pos is not None else spot["x"],
+                "y": round(float(pos["y"]), 4) if pos is not None else spot["y"],
+                "updated_at": int(pos["updated_at"]) if pos is not None else 0,
+            }
+        )
+    return people
+
+
 def room_people(conn, row, caller_id, caller_role):
     """방 안의 두 사람의 이름/아바타/위치. is_me로 내 캐릭터를 구분한다."""
+    if is_group_room(row):
+        return group_people(conn, row, caller_id)
     room_id = row["room_id"]
     positions = {}
     for r in conn.execute(
@@ -631,8 +817,27 @@ DEFAULT_SPOTS = {
 
 
 def snapshot_positions(conn, row, caller_id, caller_role):
-    """메시지를 보낸 시점의 두 사람 위치를 저장할 형태로 만든다."""
+    """메시지를 보낸 시점의 사람들 위치를 저장할 형태로 만든다.
+
+    단체방은 {user_id: {x, y}} 로 전원을 남기고, 1:1 방은 예전처럼
+    host/guest(또는 owner/member) 키를 쓴다.
+    """
     out = {}
+    if is_group_room(row):
+        room_id = row["room_id"]
+        stored = {}
+        for r in conn.execute(
+            "SELECT user_id, x, y FROM room_avatars WHERE room_id = ?", (room_id,)
+        ).fetchall():
+            stored[r["user_id"]] = r
+        for idx, uid in enumerate(group_member_ids(conn, room_id)):
+            pos = stored.get(uid)
+            if pos is not None:
+                out[uid] = {"x": round(float(pos["x"]), 4), "y": round(float(pos["y"]), 4)}
+            else:
+                spot = GROUP_SPOTS[idx % len(GROUP_SPOTS)]
+                out[uid] = {"x": spot["x"], "y": spot["y"]}
+        return out
     for key, uid in person_pairs(conn, row, caller_id, caller_role):
         if not uid:
             continue
@@ -669,11 +874,55 @@ def message_payload(row):
     return item
 
 
+def room_members_payload(conn, row, caller_id):
+    """단체방 구성원 목록 (방 목록·화면이 사람들을 그릴 때 쓴다)."""
+    room_id = row["room_id"]
+    positions = {}
+    for r in conn.execute(
+        "SELECT user_id, x, y FROM room_avatars WHERE room_id = ?", (room_id,)
+    ).fetchall():
+        positions[r["user_id"]] = r
+    last_emotion = {}
+    for m in conn.execute(
+        "SELECT sender_user_id, emotion FROM messages WHERE room_id = ? "
+        "AND COALESCE(sender_user_id, '') != '' AND emotion IS NOT NULL "
+        "ORDER BY id DESC",
+        (room_id,),
+    ).fetchall():
+        uid = m["sender_user_id"]
+        if uid in last_emotion:
+            continue
+        if m["emotion"] in EMOTIONS:
+            last_emotion[uid] = m["emotion"]
+    out = []
+    for idx, mrow in enumerate(group_member_rows(conn, room_id)):
+        uid = mrow["user_id"]
+        pref = pref_of(conn, uid)
+        pos = positions.get(uid)
+        spot = GROUP_SPOTS[idx % len(GROUP_SPOTS)]
+        out.append(
+            {
+                "user_id": uid,
+                "display_name": ((pref["display_name"] if pref else "") or "").strip()[:24],
+                "avatar_data": ((pref["avatar_data"] if pref else "") or ""),
+                "emotion": last_emotion.get(uid),
+                "x": round(float(pos["x"]), 4) if pos is not None else spot["x"],
+                "y": round(float(pos["y"]), 4) if pos is not None else spot["y"],
+                "role": "host" if mrow["role"] == "host" else "member",
+                "is_me": (uid == caller_id),
+            }
+        )
+    return out
+
+
 def room_item(conn, row, caller_id, caller_role, my_avatar):
     """방 목록 한 줄. 내가 상대를 알아보기 좋게 상대 이름·아바타를 붙인다."""
     room_id = row["room_id"]
     host = row["host_user_id"] or ""
     guest = row["guest_user_id"] or ""
+    max_members = room_max_members(row)
+    group = max_members > 2
+    room_size = member_count(conn, row)
     msg_row = conn.execute(
         "SELECT COUNT(*) AS c FROM messages WHERE room_id = ?", (room_id,)
     ).fetchone()
@@ -683,7 +932,13 @@ def room_item(conn, row, caller_id, caller_role, my_avatar):
     avatar_data = ""
     peer_name = ""
     is_host = False
-    if host:
+    if group:
+        is_host = (caller_id == host)
+        if not label:
+            label = "단체방"
+        head = pref_of(conn, host)
+        avatar_data = ((head["avatar_data"] if head else "") or "")
+    elif host:
         is_host = (caller_id == host)
         peer_id = guest if is_host else host
         if peer_id:
@@ -716,7 +971,46 @@ def room_item(conn, row, caller_id, caller_role, my_avatar):
         "is_new": bool(host),
         "is_host": is_host,
         "invite_code": (row["invite_code"] or ""),
-        "guest_joined": bool(guest),
+        "guest_joined": bool(guest) if not group else (room_size > 1),
+        "max_members": max_members,
+        "is_group": group,
+        "member_count": room_size,
+        "members": room_members_payload(conn, row, caller_id) if group else [],
+    }
+
+
+def archived_item(conn, row, archive, user_id):
+    """나간 방 한 줄 — 떠난 순간까지의 대화만 담는다(읽기 전용)."""
+    room_id = row["room_id"]
+    last_id = int(archive["left_at_msg_id"] or 0)
+    got = conn.execute(
+        "SELECT COUNT(*) AS c FROM messages WHERE room_id = ? AND id <= ?", (room_id, last_id)
+    ).fetchone()
+    max_members = room_max_members(row)
+    label = (archive["label"] or row["label"] or "나간 방").strip()
+    host = row["host_user_id"] or ""
+    head = pref_of(conn, host)
+    return {
+        "room_id": room_id,
+        "label": label[:24],
+        "updated_at": int(row["updated_at"] or 0),
+        "created_at": int(row["created_at"] or 0),
+        "msg_count": int(got["c"] or 0) if got is not None else 0,
+        "unread_count": 0,
+        "last_read_msg_id": last_id,
+        "avatar_data": ((head["avatar_data"] if head else "") or ""),
+        "is_new": bool(host),
+        "is_host": False,
+        "invite_code": "",
+        "guest_joined": True,
+        "max_members": max_members,
+        "is_group": max_members > 2,
+        "member_count": member_count(conn, row),
+        "members": room_members_payload(conn, row, user_id) if max_members > 2 else [],
+        "is_left": True,
+        "archived": True,
+        "left_at_msg_id": last_id,
+        "left_at": int(archive["left_at"] or 0),
     }
 
 
@@ -725,7 +1019,7 @@ def resolve_room(conn, body_room_id, caller_id, caller_role):
     room_id = (body_room_id or "").strip()
     if room_id:
         row = room_row(conn, room_id)
-        return row if can_access_room(row, caller_id, caller_role) else None
+        return row if can_access_room(conn, row, caller_id, caller_role) else None
     if caller_role == "member":
         row = room_row(conn, caller_id)
         return row if row is not None else None
@@ -744,6 +1038,162 @@ def new_invite_code(conn):
             return code
     # 극히 드문 경우: uuid 조각으로 대신한다
     return uuid.uuid4().hex[:INVITE_LEN].upper()
+
+
+def free_group_spot(conn, room_id):
+    """단체방에서 아직 아무도 서 있지 않은 분산 자리. 다 찼으면 가장 먼 자리를 준다."""
+    used = []
+    for r in conn.execute(
+        "SELECT user_id, x, y FROM room_avatars WHERE room_id = ?", (room_id,)
+    ).fetchall():
+        used.append((float(r["x"]), float(r["y"])))
+    best = None
+    best_gap = -1.0
+    for spot in GROUP_SPOTS:
+        gap = 1.0
+        for ux, uy in used:
+            gap = min(gap, max(abs(spot["x"] - ux), abs(spot["y"] - uy)))
+        if gap > 0.05:
+            return spot
+        if gap > best_gap:
+            best_gap = gap
+            best = spot
+    return best or GROUP_SPOTS[0]
+
+
+def archive_of(conn, room_id, user_id):
+    """이 사람이 그 방에서 나간 기록(추억 보관함). 없으면 None."""
+    if not room_id or not user_id:
+        return None
+    return conn.execute(
+        "SELECT room_id, user_id, left_at_msg_id, left_at, label FROM room_left_archives "
+        "WHERE room_id = ? AND user_id = ?",
+        (room_id, user_id),
+    ).fetchone()
+
+
+def archive_room(conn, row, user_id, now):
+    """나가기 직전 상태를 보관한다. left_at_msg_id = 지금까지의 마지막 메시지 id."""
+    room_id = row["room_id"]
+    last = conn.execute(
+        "SELECT COALESCE(MAX(id), 0) AS m FROM messages WHERE room_id = ?", (room_id,)
+    ).fetchone()["m"]
+    conn.execute(
+        """
+        INSERT INTO room_left_archives (room_id, user_id, left_at_msg_id, left_at, label)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(room_id, user_id) DO UPDATE SET
+            left_at_msg_id = excluded.left_at_msg_id,
+            left_at = excluded.left_at,
+            label = excluded.label
+        """,
+        (room_id, user_id, int(last or 0), now, (row["label"] or "").strip()[:24]),
+    )
+    return int(last or 0)
+
+
+def leave_note(conn, row, user_id, now):
+    """나간 사람의 마지막 인사(발자국)를 방에 남긴다.
+
+    보낸 사람은 떠난 사람 그대로 남기고(sender_role='system'), 서 있던 자리를 함께 적어
+    화면이 그 자리에 '먼저 떠난 자리 아바타'를 세울 수 있게 한다.
+    """
+    room_id = row["room_id"]
+    pref = pref_of(conn, user_id)
+    name = ((pref["display_name"] if pref else "") or "").strip() or "한 사람"
+    pos = conn.execute(
+        "SELECT x, y FROM room_avatars WHERE room_id = ? AND user_id = ?", (room_id, user_id)
+    ).fetchone()
+    if pos is not None:
+        spots = {user_id: {"x": round(float(pos["x"]), 4), "y": round(float(pos["y"]), 4)}}
+    else:
+        spots = {}
+    conn.execute(
+        """
+        INSERT INTO messages (room_id, sender_id, sender_user_id, sender_role, sender_name, text,
+                              emotion, client_msg_id, created_at, positions_json)
+        VALUES (?, ?, ?, 'system', ?, ?, NULL, NULL, ?, ?)
+        """,
+        (
+            room_id,
+            user_id,
+            user_id,
+            ("💨 " + name)[:24],
+            "님이 발자국만 남기고 나갔어요 👣",
+            now,
+            json.dumps(spots, separators=(",", ":"), ensure_ascii=False),
+        ),
+    )
+
+
+def departed_people(conn, row, caller_id, with_caller=False):
+    """이 방에 말은 남겼지만 지금은 없는 사람(먼저 떠난 사람)들.
+
+    화면은 이 사람들을 흐린 '먼저 떠난 자리 아바타'로 세우고, 그 사람의 옛 말을
+    넘겨 볼 때 그 자리에 말풍선을 띄운다. 자리는 마지막으로 남긴 말의 위치를 쓴다.
+    """
+    room_id = row["room_id"]
+    if is_group_room(row):
+        members = set(group_member_ids(conn, room_id))
+    else:
+        members = set(room_participants(conn, row, meta_value(conn, "owner_user")))
+    seen = {}
+    rows = conn.execute(
+        "SELECT id, sender_user_id, sender_name, positions_json FROM messages "
+        "WHERE room_id = ? ORDER BY id ASC",
+        (room_id,),
+    ).fetchall()
+    for m in rows:
+        uid = (m["sender_user_id"] or "").strip()
+        if not uid:
+            continue
+        if uid in members or (uid == caller_id and not with_caller):
+            seen.pop(uid, None)
+            continue
+        spot = None
+        raw = m["positions_json"] or ""
+        if raw:
+            try:
+                loaded = json.loads(raw)
+            except Exception:  # noqa: BLE001
+                loaded = None
+            if isinstance(loaded, dict) and isinstance(loaded.get(uid), dict):
+                got = loaded[uid]
+                try:
+                    spot = (float(got.get("x")), float(got.get("y")))
+                except (TypeError, ValueError):
+                    spot = None
+        prev = seen.get(uid) or {}
+        seen[uid] = {
+            "uid": uid,
+            "name": (m["sender_name"] or "").strip(),
+            "x": round(spot[0], 4) if spot else prev.get("x", 0.5),
+            "y": round(spot[1], 4) if spot else prev.get("y", 0.86),
+            "last_msg_id": int(m["id"]),
+        }
+    out = []
+    for item in sorted(seen.values(), key=lambda it: it["last_msg_id"])[-GROUP_MAX:]:
+        uid = item["uid"]
+        pref = pref_of(conn, uid)
+        name = ((pref["display_name"] if pref else "") or "").strip()
+        if not name:
+            name = item["name"].replace("💨", "").strip() or "먼저 떠난 사람"
+        out.append(
+            {
+                "role": "gone",
+                "user_id": uid,
+                "is_me": False,
+                "is_host": False,
+                "gone": True,
+                "name": name[:24],
+                "avatar": ((pref["avatar_data"] if pref else "") or ""),
+                "x": item["x"],
+                "y": item["y"],
+                "updated_at": 0,
+                "last_msg_id": item["last_msg_id"],
+            }
+        )
+    return out
 
 
 @app.get("/api/load")
@@ -949,7 +1399,7 @@ def new_messages():
         mine = {}
         for r in conn.execute(
             "SELECT " + ROOM_COLS + " FROM rooms").fetchall():
-            if can_access_room(r, caller_id, caller_role):
+            if can_access_room(conn, r, caller_id, caller_role):
                 mine[r["room_id"]] = r
 
         msgs = []
@@ -968,6 +1418,10 @@ def new_messages():
                 room = mine[m["room_id"]]
                 sender = (m["sender_user_id"] or m["sender_id"] or "")
                 if sender and sender == caller_id:
+                    continue
+                if is_group_room(room):
+                    # 단체방은 나 아닌 사람의 말이면 모두 새 대화다 (방장·참여자 구분 없이)
+                    msgs.append(message_payload(m))
                     continue
                 if is_new_room(room):
                     my_key = "host" if (room["host_user_id"] or "") == caller_id else "guest"
@@ -1072,42 +1526,81 @@ def state():
 
         room_rows = []
         for r in conn.execute("SELECT " + ROOM_COLS + " FROM rooms").fetchall():
-            if not can_access_room(r, user_id, role):
+            if not can_access_room(conn, r, user_id, role):
                 continue
             room_rows.append(r)
         room_rows.sort(key=lambda r: (-int(r["updated_at"] or 0), int(r["created_at"] or 0)))
 
         rooms = [room_item(conn, r, user_id, role, my_avatar) for r in room_rows]
+
+        # --- 나간 방(추억 보관함): 떠나기 전 대화만 읽기 전용으로 보여 준다 ----------
+        archived = []
+        for a in conn.execute(
+            "SELECT room_id, user_id, left_at_msg_id, left_at, label FROM room_left_archives "
+            "WHERE user_id = ? ORDER BY left_at DESC",
+            (user_id,),
+        ).fetchall():
+            arow = room_row(conn, a["room_id"])
+            if arow is None or can_access_room(conn, arow, user_id, role):
+                # 방이 사라졌거나 다시 들어온 방이면 보관함도 정리한다
+                conn.execute(
+                    "DELETE FROM room_left_archives WHERE room_id = ? AND user_id = ?",
+                    (a["room_id"], user_id),
+                )
+                continue
+            archived.append(archived_item(conn, arow, a, user_id))
+        if archived:
+            conn.commit()
+        rooms = rooms + archived
         by_id = dict((item["room_id"], item) for item in rooms)
 
         active_room_id = ""
         if requested_room and requested_room in by_id:
             active_room_id = requested_room
-        elif rooms:
+        elif room_rows:
             active_room_id = rooms[0]["room_id"]
+        elif archived:
+            active_room_id = archived[0]["room_id"]
 
         messages = []
         space = None
         people = []
         active_room = None
         if active_room_id:
-            messages = [
-                message_payload(m)
-                for m in conn.execute(
-                    """
-                    SELECT id, room_id, sender_id, sender_user_id, sender_role, sender_name, text,
-                           emotion, created_at, positions_json
-                    FROM messages
-                    WHERE room_id = ?
-                    ORDER BY id ASC
-                    """,
-                    (active_room_id,),
-                ).fetchall()
-            ]
             row = room_row(conn, active_room_id)
-            space_row = ensure_space(conn, space_key_for(row), now)
+            left_limit = None
+            arch_row = archive_of(conn, active_room_id, user_id)
+            if arch_row is not None and not can_access_room(conn, row, user_id, role):
+                left_limit = int(arch_row["left_at_msg_id"] or 0)
+            if left_limit is None:
+                sql = (
+                    "SELECT id, room_id, sender_id, sender_user_id, sender_role, sender_name, text, "
+                    "emotion, created_at, positions_json FROM messages WHERE room_id = ? "
+                    "ORDER BY id ASC"
+                )
+                args = (active_room_id,)
+            else:
+                # 나간 뒤에 남들이 나눈 말은 절대 보이지 않는다 (떠난 순간까지만)
+                sql = (
+                    "SELECT id, room_id, sender_id, sender_user_id, sender_role, sender_name, text, "
+                    "emotion, created_at, positions_json FROM messages WHERE room_id = ? "
+                    "AND id <= ? ORDER BY id ASC"
+                )
+                args = (active_room_id, left_limit)
+            messages = [message_payload(m) for m in conn.execute(sql, args).fetchall()]
+            if left_limit is None:
+                space_row = ensure_space(conn, space_key_for(row), now)
+            else:
+                # 나간 방은 꾸미기를 새로 만들지 않고 지금 것을 보여 주기만 한다
+                space_row = conn.execute(
+                    "SELECT room_id, theme_id, room_title, notice, props_json, updated_at "
+                    "FROM room_spaces WHERE room_id = ?",
+                    (space_key_for(row),),
+                ).fetchone()
             space = space_payload(space_row)
             people = room_people(conn, row, user_id, role)
+            # 나간 방을 보는 사람은 자기 자리도 '떠난 자리'로 함께 본다
+            people = people + departed_people(conn, row, user_id, left_limit is not None)
             active_room = by_id.get(active_room_id)
 
         return jsonify(
@@ -1117,7 +1610,11 @@ def state():
             my_name=my_name,
             my_avatar=my_avatar,
             rooms=rooms,
-            total_unread=sum(int(item.get("unread_count") or 0) for item in rooms),
+            total_unread=sum(
+                int(item.get("unread_count") or 0)
+                for item in rooms
+                if not item.get("is_left")
+            ),
             active_room_id=active_room_id,
             active_room=active_room,
             messages=messages,
@@ -1208,13 +1705,21 @@ def mark_read():
 
 @app.post("/api/rooms/create")
 def rooms_create():
-    """누구나 자기 방을 만든다. 6자리 방 코드가 함께 발급된다."""
+    """누구나 자기 방을 만든다. 6자리 방 코드가 함께 발급된다.
+
+    max_members=8이면 8명까지 들어오는 단체방, 그 외(2)는 예전 그대로 1:1 방이다.
+    """
     user_id, role = get_caller()
     body = request.get_json(silent=True) or {}
     raw_label = body.get("label")
     label = (raw_label or "").strip()[:40] if isinstance(raw_label, str) else ""
     if not label:
         label = DEFAULT_ROOM_LABEL
+    try:
+        want = int(body.get("max_members"))
+    except (TypeError, ValueError):
+        want = 2
+    max_members = GROUP_MAX if want > 2 else 2
 
     now = now_ms()
     conn = get_db()
@@ -1223,12 +1728,25 @@ def rooms_create():
         room_id = str(uuid.uuid4())
         conn.execute(
             """
-            INSERT INTO rooms (room_id, label, created_at, updated_at, host_user_id, guest_user_id, invite_code)
-            VALUES (?, ?, ?, ?, ?, '', ?)
+            INSERT INTO rooms (room_id, label, created_at, updated_at, host_user_id, guest_user_id, invite_code, max_members)
+            VALUES (?, ?, ?, ?, ?, '', ?, ?)
             """,
-            (room_id, label, now, now, user_id, code),
+            (room_id, label, now, now, user_id, code, max_members),
         )
         ensure_space(conn, "space:" + user_id, now)
+        conn.execute(
+            "INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at) "
+            "VALUES (?, ?, 'host', ?)",
+            (room_id, user_id, now),
+        )
+        if max_members > 2:
+            # 방장은 첫 번째 분산 자리(정면 가운데)에서 시작한다
+            spot = GROUP_SPOTS[0]
+            conn.execute(
+                "INSERT OR REPLACE INTO room_avatars (room_id, user_id, x, y, updated_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (room_id, user_id, spot["x"], spot["y"], now),
+            )
         conn.commit()
         row = room_row(conn, room_id)
         return jsonify(
@@ -1242,7 +1760,11 @@ def rooms_create():
 
 @app.post("/api/rooms/join")
 def rooms_join():
-    """6자리 코드로 방에 들어간다. 한 방에는 한 사람만 들어간다."""
+    """6자리 코드로 방에 들어간다.
+
+    1:1 방(max_members 2)은 한 사람만, 단체방은 정원(8명)까지 들어온다.
+    단체방에 들어온 사람은 겹치지 않는 분산 자리에서 시작한다.
+    """
     user_id, role = get_caller()
     body = request.get_json(silent=True) or {}
     raw = body.get("code")
@@ -1261,6 +1783,66 @@ def rooms_join():
 
         host = row["host_user_id"] or ""
         guest = row["guest_user_id"] or ""
+
+        # --- 단체방: 정원(8명)까지 같은 코드로 들어온다 ----------------------
+        if is_group_room(row):
+            room_id = row["room_id"]
+            if user_id == host or is_group_member(conn, room_id, user_id):
+                # 다시 들어온 사람의 '나간 방' 보관함은 지운다 (이제 진짜 방이다)
+                conn.execute(
+                    "DELETE FROM room_left_archives WHERE room_id = ? AND user_id = ?",
+                    (room_id, user_id),
+                )
+                conn.commit()
+                return jsonify(
+                    ok=True, room=room_item(conn, row, user_id, role, ""), already=True
+                )
+            room_size = member_count(conn, row)
+            if room_size >= GROUP_MAX:
+                return jsonify(
+                    ok=False,
+                    error="정원(%d명)이 모두 찼어요." % GROUP_MAX,
+                    member_count=room_size,
+                    max_members=GROUP_MAX,
+                ), 409
+            joined = conn.execute(
+                "INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at) "
+                "VALUES (?, ?, 'member', ?)",
+                (room_id, user_id, now),
+            )
+            # 같은 순간에 두 사람이 들어와 정원을 넘겼다면 이번 사람만 되돌린다
+            after = conn.execute(
+                "SELECT COUNT(*) AS c FROM room_members WHERE room_id = ?", (room_id,)
+            ).fetchone()
+            if joined.rowcount and int(after["c"] or 0) > GROUP_MAX:
+                conn.execute(
+                    "DELETE FROM room_members WHERE room_id = ? AND user_id = ?",
+                    (room_id, user_id),
+                )
+                conn.commit()
+                return jsonify(
+                    ok=False,
+                    error="정원(%d명)이 모두 찼어요." % GROUP_MAX,
+                    member_count=int(after["c"] or 0) - 1,
+                    max_members=GROUP_MAX,
+                ), 409
+            spot = free_group_spot(conn, room_id)
+            conn.execute(
+                "INSERT OR REPLACE INTO room_avatars (room_id, user_id, x, y, updated_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (room_id, user_id, spot["x"], spot["y"], now),
+            )
+            conn.execute(
+                "UPDATE rooms SET updated_at = ? WHERE room_id = ?", (now, room_id)
+            )
+            conn.execute(
+                "DELETE FROM room_left_archives WHERE room_id = ? AND user_id = ?",
+                (room_id, user_id),
+            )
+            conn.commit()
+            row = room_row(conn, room_id)
+            return jsonify(ok=True, room=room_item(conn, row, user_id, role, ""))
+
         if user_id == host or (guest and user_id == guest):
             return jsonify(
                 ok=True, room=room_item(conn, row, user_id, role, ""), already=True
@@ -1276,8 +1858,65 @@ def rooms_join():
         conn.commit()
         if cur.rowcount == 0:
             return jsonify(ok=False, error="이미 다른 분과 대화 중인 방이에요."), 409
+        conn.execute(
+            "INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at) "
+            "VALUES (?, ?, 'guest', ?)",
+            (row["room_id"], user_id, now),
+        )
+        conn.commit()
         row = room_row(conn, row["room_id"])
         return jsonify(ok=True, room=room_item(conn, row, user_id, role, ""))
+    finally:
+        conn.close()
+
+
+@app.post("/api/rooms/reissue")
+def rooms_reissue():
+    """방장이 새 초대 코드를 발급한다 (나간 사람과 다시 연결하는 유일한 길).
+
+    - 참여자가 나간 방(guest_user_id 비어 있음)에서 방장만 발급할 수 있다.
+    - 나갈 때 예전 코드는 지워지므로, 새 코드를 받은 사람만 다시 들어올 수 있다.
+    - 아직 아무도 들어오지 않은 방에서 코드를 바꾸는 것도 같은 요청으로 된다.
+    """
+    user_id, role = get_caller()
+    body = request.get_json(silent=True) or {}
+    raw_room_id = (body.get("room_id") or "").strip()
+
+    now = now_ms()
+    conn = get_db()
+    try:
+        row = resolve_room(conn, raw_room_id, user_id, role)
+        if row is None:
+            return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+        room_id = row["room_id"]
+        host = row["host_user_id"] or ""
+        guest = row["guest_user_id"] or ""
+        if not host or user_id != host:
+            return jsonify(ok=False, error="방장만 새 방 코드를 발급할 수 있어요."), 403
+        if is_group_room(row) and member_count(conn, row) >= GROUP_MAX:
+            return jsonify(
+                ok=False,
+                error="정원(%d명)이 모두 찼어요. 참여자가 나간 뒤에 새 코드를 발급할 수 있어요."
+                % GROUP_MAX,
+            ), 409
+        if guest:
+            return jsonify(
+                ok=False,
+                error="이미 대화 중인 방이에요. 상대가 나간 뒤에 새 코드를 발급할 수 있어요.",
+            ), 409
+
+        code = new_invite_code(conn)
+        conn.execute(
+            "UPDATE rooms SET invite_code = ?, updated_at = ? WHERE room_id = ?",
+            (code, now, room_id),
+        )
+        conn.commit()
+        row = room_row(conn, room_id)
+        return jsonify(
+            ok=True,
+            room=room_item(conn, row, user_id, role, ""),
+            invite_code=code,
+        )
     finally:
         conn.close()
 
@@ -1287,7 +1926,9 @@ def rooms_delete():
     """방을 지우거나 방에서 나간다.
 
     - 새 방의 방장(host) : 방과 그 방의 대화·읽음·아바타 기록을 함께 지운다.
-    - 새 방의 참여자(guest): guest_user_id만 비워 내 목록에서 사라지게 한다. 방장은 계속 쓴다.
+    - 새 방의 참여자(guest): guest_user_id와 invite_code를 함께 비운다. 내 목록에서 사라지고
+      방장은 계속 쓰지만, 예전 6자리 코드로는 다시 들어올 수 없다. 다시 연결하려면 방장이
+      새 코드를 발급(/api/rooms/reissue)해 알려 줘야 한다.
     - 기존 방의 owner     : 방과 대화 기록을 지운다. (member가 나가면 그 방도 사라진다)
     - 참여자가 아니면 404 — 남의 방은 지울 수 없다.
     """
@@ -1305,12 +1946,53 @@ def rooms_delete():
         host = row["host_user_id"] or ""
         guest = row["guest_user_id"] or ""
 
+        # --- 단체방: 참여자는 나가기만, 방장은 방 자체를 지운다 -----------------
+        if is_group_room(row):
+            if user_id != host:
+                if not is_group_member(conn, room_id, user_id):
+                    return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+                # 나가기 전까지의 대화는 본인만 다시 볼 수 있게 보관한다(읽기 전용)
+                archive_room(conn, row, user_id, now)
+                conn.execute(
+                    "DELETE FROM room_members WHERE room_id = ? AND user_id = ?",
+                    (room_id, user_id),
+                )
+                conn.execute(
+                    "DELETE FROM room_reads WHERE room_id = ? AND user_id = ?",
+                    (room_id, user_id),
+                )
+                # 남아 있는 사람들이 볼 수 있게 '발자국' 인사를 남기고 자리를 비운다
+                leave_note(conn, row, user_id, now)
+                conn.execute(
+                    "DELETE FROM room_avatars WHERE room_id = ? AND user_id = ?",
+                    (room_id, user_id),
+                )
+                # 나간 사람이 예전 코드로 곧바로 다시 들어오지 못하게 코드도 함께 지운다.
+                # 남아 있는 사람들은 그대로이고, 다시 부르려면 방장이 새 코드를 발급한다.
+                conn.execute(
+                    "UPDATE rooms SET invite_code = '', updated_at = ? WHERE room_id = ?",
+                    (now, room_id),
+                )
+                conn.commit()
+                return jsonify(ok=True, deleted="left", room_id=room_id, now=now)
+            conn.execute("DELETE FROM messages WHERE room_id = ?", (room_id,))
+            conn.execute("DELETE FROM room_reads WHERE room_id = ?", (room_id,))
+            conn.execute("DELETE FROM room_avatars WHERE room_id = ?", (room_id,))
+            conn.execute("DELETE FROM room_members WHERE room_id = ?", (room_id,))
+            conn.execute("DELETE FROM room_left_archives WHERE room_id = ?", (room_id,))
+            conn.execute("DELETE FROM rooms WHERE room_id = ?", (room_id,))
+            conn.commit()
+            return jsonify(ok=True, deleted="room", room_id=room_id, now=now)
+
         # 새 방: 참여자(guest)는 나가기만, 방장은 방 자체를 지운다
         if host and user_id != host:
             if user_id != guest:
                 return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+            # 나간 사람이 예전 코드로 곧바로 다시 들어오지 못하게 코드도 함께 지운다.
+            # 다시 연결은 방장이 새 코드를 발급해 수락하는 방식으로만 된다.
             conn.execute(
-                "UPDATE rooms SET guest_user_id = '', updated_at = ? WHERE room_id = ?",
+                "UPDATE rooms SET guest_user_id = '', invite_code = '', updated_at = ? "
+                "WHERE room_id = ?",
                 (now, room_id),
             )
             conn.execute(
@@ -1319,18 +2001,44 @@ def rooms_delete():
             conn.execute(
                 "DELETE FROM room_avatars WHERE room_id = ? AND user_id = ?", (room_id, user_id)
             )
+            conn.execute(
+                "DELETE FROM room_members WHERE room_id = ? AND user_id = ?", (room_id, user_id)
+            )
             conn.commit()
             return jsonify(ok=True, deleted="left", room_id=room_id, now=now)
 
         conn.execute("DELETE FROM messages WHERE room_id = ?", (room_id,))
         conn.execute("DELETE FROM room_reads WHERE room_id = ?", (room_id,))
         conn.execute("DELETE FROM room_avatars WHERE room_id = ?", (room_id,))
+        conn.execute("DELETE FROM room_members WHERE room_id = ?", (room_id,))
         # 새 방은 방장의 개인 공간 위에서 대화하므로 공간은 남기고, 기존 방은 방 공간도 지운다
         if not host:
             conn.execute("DELETE FROM room_spaces WHERE room_id = ?", (room_id,))
         conn.execute("DELETE FROM rooms WHERE room_id = ?", (room_id,))
         conn.commit()
         return jsonify(ok=True, deleted="room", room_id=room_id, now=now)
+    finally:
+        conn.close()
+
+
+@app.post("/api/rooms/forget")
+def rooms_forget():
+    """나간 방을 내 목록에서 치운다 (추억 보관함만 지운다 — 방과 다른 사람 기록은 그대로)."""
+    user_id, _role = get_caller()
+    body = request.get_json(silent=True) or {}
+    room_id = (body.get("room_id") or "").strip()
+    if not room_id:
+        return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+    conn = get_db()
+    try:
+        cur = conn.execute(
+            "DELETE FROM room_left_archives WHERE room_id = ? AND user_id = ?",
+            (room_id, user_id),
+        )
+        conn.commit()
+        if not cur.rowcount:
+            return jsonify(ok=False, error="치울 나간 방이 없어요."), 404
+        return jsonify(ok=True, removed="archive", room_id=room_id, now=now_ms())
     finally:
         conn.close()
 
@@ -1471,6 +2179,11 @@ def send():
                 return jsonify(ok=False, error="왼쪽에서 대화할 상대를 선택해 주세요."), 400
         row = resolve_room(conn, raw_room_id, user_id, role)
         if row is None:
+            # 나간 방(추억 보관함)에는 말을 보낼 수 없다 — 보고만 할 수 있다
+            if archive_of(conn, raw_room_id, user_id) is not None:
+                return jsonify(
+                    ok=False, error="나간 방에는 메시지를 보낼 수 없어요.", is_left=True
+                ), 403
             # 들어온 방이 없는 멤버는 코드로 먼저 입장해야 한다. (방을 만들어 주지 않는다)
             if role != "owner":
                 return jsonify(ok=False, error="방 코드로 먼저 입장해 주세요."), 403
@@ -1478,7 +2191,10 @@ def send():
         room_id = row["room_id"]
 
         host = row["host_user_id"] or ""
-        if host:
+        if is_group_room(row):
+            sender_role = "host" if user_id == host else "member"
+            conn.execute("UPDATE rooms SET updated_at = ? WHERE room_id = ?", (now, room_id))
+        elif host:
             sender_role = "host" if user_id == host else "guest"
             conn.execute("UPDATE rooms SET updated_at = ? WHERE room_id = ?", (now, room_id))
         else:

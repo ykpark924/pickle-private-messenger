@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="2026.12.13-r15">
+<meta name="app-version" content="2026.12.13-r17">
 <title>전용 메신저</title>
 <style>
   :root {
@@ -585,6 +585,7 @@
     flex-shrink: 0;
   }
   .room-row.active .room-count { color: var(--accent); }
+  .room-row .room-count.room-count-left { color: #e9a07f; font-weight: 800; }
   /* 안 읽은 방: 이름은 진하게, 오른쪽에 빨간 숫자 배지 */
   .room-row.has-unread .room-label { font-weight: 800; }
   .room-unread {
@@ -1005,7 +1006,8 @@
     position: absolute;
     left: 8px;
     top: 8px;
-    z-index: 30;
+    /* 지금 말하는 사람의 말풍선(.av.focus, 300)보다 위에 있어야 좁은 화면에서도 눌린다 */
+    z-index: 320;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -2424,6 +2426,118 @@
     .update-acts button { flex: 1; }
   }
 
+  /* 상대방이 나간 방: 방장에게 새 코드 발급을 안내한다 */
+  .reconnect-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    padding: 9px 12px;
+    background:
+      linear-gradient(90deg, rgba(224, 189, 114, 0.26), transparent 80%),
+      var(--surface);
+    border-bottom: 1px solid var(--gold-border);
+    animation: updateIn 0.22s ease both;
+  }
+  .reconnect-bar.hidden { display: none; }
+  .reconnect-info { flex: 1; min-width: 0; }
+  .reconnect-title {
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.4;
+    color: var(--text);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .reconnect-sub {
+    margin-top: 2px;
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--text-muted);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .reconnect-btn {
+    appearance: none;
+    flex-shrink: 0;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--gold);
+    border-radius: 10px;
+    background: var(--gold);
+    color: #1a1408;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .reconnect-btn:active { opacity: 0.9; }
+  .reconnect-btn:disabled { opacity: 0.6; cursor: default; }
+  @media (max-width: 430px) {
+    .reconnect-bar { flex-wrap: wrap; gap: 7px; padding: 8px 10px; }
+    .reconnect-btn { width: 100%; min-height: 44px; }
+  }
+
+  /* ---------- 나간 방(추억 보관함) ---------- */
+  .left-bar {
+    background:
+      linear-gradient(90deg, rgba(120, 140, 165, 0.3), transparent 80%),
+      var(--surface);
+    border-bottom: 1px solid rgba(120, 140, 165, 0.42);
+  }
+  .left-acts {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .left-acts .reconnect-btn { min-height: 36px; padding: 6px 10px; font-size: 11.5px; }
+  .left-acts .left-forget {
+    background: var(--surface-muted);
+    border-color: var(--border);
+    color: var(--text-muted);
+  }
+  @media (max-width: 430px) {
+    .left-acts { width: 100%; flex-direction: row; }
+    .left-acts .reconnect-btn { flex: 1; min-height: 44px; }
+  }
+
+  /* 먼저 떠난 자리 아바타 (나간 사람이 남긴 옛 말) */
+  .av.gone { opacity: 0.9; }
+  .av.gone .av-body canvas,
+  .av.gone .av-body .av-initial {
+    filter: grayscale(1) brightness(1.08);
+    opacity: 0.55;
+  }
+  .av.gone .av-body::after { opacity: 0.5; }
+  .av.gone .av-name {
+    background: rgba(52, 62, 74, 0.86);
+    color: #e6ebf2;
+    border: 1px dashed rgba(255, 255, 255, 0.42);
+  }
+  .av-gone-badge {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 18px);
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 9.5px;
+    font-weight: 800;
+    color: #e8eef6;
+    background: rgba(44, 54, 66, 0.88);
+    border: 1px dashed rgba(255, 255, 255, 0.42);
+    border-radius: 999px;
+    padding: 1px 7px;
+    pointer-events: none;
+  }
+  .bubble-gone-note {
+    margin-top: 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+
   /* ---------- 아바타 개편: 내 strip · 3탭 · 즉시 저장 ---------- */
   .av-sheet { overflow: hidden; }
   .av-sheet .hidden { display: none !important; }
@@ -2767,6 +2881,79 @@
     letter-spacing: 0.05em;
   }
   .room-chips .room-code-chip:active { opacity: 0.7; }
+
+  /* 단체방: 넓은 맵 전체보기 / 확대 */
+  .room-chips .map-zoom {
+    pointer-events: auto;
+    appearance: none;
+    min-height: 34px;
+    padding: 5px 11px;
+    font-size: 11.5px;
+    cursor: pointer;
+    border-color: var(--gold-border);
+    color: #f4dfae;
+    font-weight: 800;
+  }
+  .room-chips .map-zoom.hidden { display: none; }
+  .room-chips .map-zoom:active { opacity: 0.7; }
+
+  /* 방 종류 고르기 (1:1 방 / 단체방) */
+  .kind-row {
+    display: flex;
+    gap: 6px;
+  }
+  .kind-chip {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 6px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface-muted);
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    line-height: 1.25;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .kind-chip small {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    opacity: 0.82;
+  }
+  .kind-chip.on {
+    border-color: var(--gold);
+    background: var(--gold);
+    color: #1a1408;
+  }
+  .kind-chip.on small { opacity: 0.9; }
+  .kind-chip:active { opacity: 0.85; }
+
+  /* 📨 피클 연락처로 대화 신청 (방 목록 시트 · 입장 게이트) */
+  .contact-ask {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 12px;
+    border: 1px dashed var(--gold);
+    background: var(--gold-soft);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 800;
+    text-align: center;
+    text-decoration: none;
+    touch-action: manipulation;
+  }
+  .contact-ask:active { opacity: 0.85; }
+  .room-gate .contact-ask { margin-top: 1px; }
 
   .room-acts {
     display: flex;
@@ -3407,6 +3594,25 @@
     </div>
   </div>
 
+  <div class="reconnect-bar hidden" id="reconnectBar" role="status" aria-live="polite">
+    <div class="reconnect-info">
+      <div class="reconnect-title">상대방이 나갔습니다 · 다시 연결하려면 새 코드를 발급하세요</div>
+      <div class="reconnect-sub" id="reconnectSub">나간 사람은 예전 6자리 코드로 다시 들어올 수 없어요. 새 코드를 받은 한 사람만 들어옵니다.</div>
+    </div>
+    <button type="button" class="reconnect-btn" id="reconnectBtn">🔑 재연결 코드 발급</button>
+  </div>
+
+  <div class="reconnect-bar left-bar hidden" id="leftBar" role="status" aria-live="polite">
+    <div class="reconnect-info">
+      <div class="reconnect-title">💨 이미 나간 방이에요 · 떠나기 전 대화만 추억할 수 있어요</div>
+      <div class="reconnect-sub" id="leftSub">나간 뒤에 남들이 나눈 말은 보이지 않아요. 다시 들어가려면 방장에게 새 코드를 받아야 해요.</div>
+    </div>
+    <div class="left-acts">
+      <button type="button" class="reconnect-btn" id="leftRejoin">🔑 새 코드로 다시 입장</button>
+      <button type="button" class="reconnect-btn left-forget" id="leftForget">🗑️ 목록에서 치우기</button>
+    </div>
+  </div>
+
   <form class="name-setup" id="nameSetup">
     <input type="text" class="name-setup-input" id="nameInput" placeholder="내 이름을 입력하세요 (자동 적용)" maxlength="24" autocomplete="off">
     <button type="submit" class="name-setup-btn">저장</button>
@@ -3424,6 +3630,7 @@
           <span class="theme-tag" id="themeTag">임시 테마 · 용쟁호투 5-4 감옥</span>
           <span class="room-chip hidden" id="roomTitleChip"></span>
           <button type="button" class="room-chip room-code-chip hidden" id="roomCodeChip" title="이 방의 초대 코드 보기"></button>
+          <button type="button" class="room-chip map-zoom hidden" id="mapZoomBtn" title="단체방 넓은 맵 전체보기 / 확대">🗺️ 전체보기</button>
           <span class="notice-bar hidden" id="noticeBar"></span>
         </div>
         <div class="stage-empty" id="stageEmpty">아직 열린 방이 없어요.
@@ -3435,6 +3642,7 @@
             <p class="room-gate-sub" id="roomGateSub">초대받은 6자리 방 코드가 있어야 대화할 수 있어요. 코드 없이는 누구도 이 메신저로 먼저 말을 걸 수 없습니다.</p>
             <button type="button" class="room-gate-btn primary" id="roomGateJoin"><span aria-hidden="true">🔑</span> 6자리 방 코드로 입장</button>
             <button type="button" class="room-gate-btn js-build-open" id="roomGateBuild"><span aria-hidden="true">🚀</span> 자체빌드</button>
+            <a class="contact-ask" id="roomGateContact" href="prompt:전용 메신저에서 피클 연락처로 대화 신청을 보내 주세요.">📨 피클 연락처로 대화 신청</a>
             <button type="button" class="room-gate-link" id="roomGateCreate">＋ 내가 새 방을 만들기</button>
           </div>
         </div>
@@ -3714,7 +3922,9 @@
       <button type="button" class="btn-pill" id="roomNewBtn">＋ 새 방</button>
       <button type="button" class="btn-pill" id="roomJoinBtn">코드 입장</button>
       <button type="button" class="btn-pill muted hidden" id="roomCodeBtn">방 코드</button>
+      <button type="button" class="btn-pill hidden" id="roomReissueBtn">🔑 재연결 코드 발급</button>
     </div>
+    <a class="contact-ask" id="roomContactAsk" href="prompt:전용 메신저에서 피클 연락처로 대화 신청을 보내 주세요.">📨 피클 연락처로 대화 신청</a>
     <div class="room-list" id="roomList"></div>
 
     <div class="start-panel">
@@ -3742,6 +3952,10 @@
         <div class="sheet-sub">한 번만 누르면 방과 6자리 코드가 바로 만들어져요</div>
       </div>
       <button type="button" class="btn-pill" id="newRoomClose">닫기</button>
+    </div>
+    <div class="kind-row" id="newRoomKind" role="group" aria-label="방 종류">
+      <button type="button" class="kind-chip on" data-max="2">👤 1:1 방<small>나 + 한 사람</small></button>
+      <button type="button" class="kind-chip" data-max="8">👥 단체방<small>최대 8명 · 넓은 맵</small></button>
     </div>
     <label class="field-label" for="newRoomName">방 이름 <span>선택</span></label>
     <input type="text" id="newRoomName" class="field-input" maxlength="40" placeholder="예: 주말 모임 (비우면 '내 대화방')" autocomplete="off">
@@ -4046,6 +4260,28 @@
     [161, 959], [118, 1079]
   ];
 
+  // 단체방(최대 8명) 기본 자리 — app.py의 GROUP_SPOTS와 같은 값.
+  // 서버가 들어온 사람마다 겹치지 않는 자리를 정해 주고, 여기는 그 값이 없을 때의 기본값이다.
+  var GROUP_SPOTS = [
+    { x: 0.50, y: 0.90 },
+    { x: 0.24, y: 0.87 },
+    { x: 0.76, y: 0.87 },
+    { x: 0.34, y: 0.44 },
+    { x: 0.62, y: 0.44 },
+    { x: 0.30, y: 0.26 },
+    { x: 0.66, y: 0.26 },
+    { x: 0.62, y: 0.64 }
+  ];
+  // 단체방 넓은 맵 배율 (확대 모드)과 지금 보고 있는 상태
+  var GROUP_MAP_ZOOM = 1.8;
+  // 단체방은 처음에 넓은 맵을 한눈에(전체보기) 열어 여덟 사람이 다 보이게 하고,
+  // 가까이 볼 때만 1.8배 확대로 키워 손으로 밀어 둘러본다.
+  var groupZoom = false;
+  var zoomRoomId = "";       // 이 배율이 적용된 방 (방을 바꾸면 다시 전체보기)
+  var floorBaseLeft = 0, floorBaseTop = 0;  // 확대 전 바닥의 기준 위치 (px)
+  var floorLeft = 0, floorTop = 0;          // 지금 바닥이 놓인 위치 (px)
+  var panX = 0, panY = 0;    // 확대 모드에서 손으로 민 거리
+
   var PROP_ORDER = ["gate", "torch", "bench", "straw", "scroll", "crate", "bucket"];
   var PROP_META = {
     gate: { label: "철창문", w: 80 },
@@ -4342,10 +4578,12 @@
   var quickApply = $("quickApply");
   var quickCheckLabel = $("quickCheckLabel");
   var roomCodeChip = $("roomCodeChip");
+  var mapZoomBtn = $("mapZoomBtn");
   var roomNewBtn = $("roomNewBtn");
   var roomJoinBtn = $("roomJoinBtn");
   var roomCodeBtn = $("roomCodeBtn");
   var newRoomModal = $("newRoomModal");
+  var newRoomKind = $("newRoomKind");
   var newRoomBack = $("newRoomBack");
   var newRoomClose = $("newRoomClose");
   var newRoomName = $("newRoomName");
@@ -4372,6 +4610,14 @@
   var roomGateSub = $("roomGateSub");
   var roomGateJoin = $("roomGateJoin");
   var roomGateCreate = $("roomGateCreate");
+  var reconnectBar = $("reconnectBar");
+  var reconnectSub = $("reconnectSub");
+  var reconnectBtn = $("reconnectBtn");
+  var leftBar = $("leftBar");
+  var leftSub = $("leftSub");
+  var leftRejoin = $("leftRejoin");
+  var leftForget = $("leftForget");
+  var roomReissueBtn = $("roomReissueBtn");
   var composerEl = $("composer");
   var guideBtn = $("guideBtn");
   var guideModal = $("guideModal");
@@ -5279,6 +5525,39 @@
   var WALK_BOX = { x0: 110, y0: 87, x1: 849, y1: 1205 };
 
   // ---------- 레이아웃 ----------
+  // 이 방이 단체방(정원 2명 초과)인가
+  function isGroupRoom(room) {
+    return !!(room && (parseInt(room.max_members, 10) || 2) > 2);
+  }
+
+  function stageZoomed() {
+    return isGroupRoom(activeRoom()) && groupZoom;
+  }
+
+  // 확대 모드: 바닥을 기준 위치 + 민 거리에 두되, 방 밖으로 빠져나가지 않게 가둔다
+  function clampPan() {
+    var w = stageEl.clientWidth;
+    var h = stageEl.clientHeight;
+    var fw = floorEl.offsetWidth || 0;
+    var fh = floorEl.offsetHeight || 0;
+    if (fw <= w) {
+      floorLeft = floorBaseLeft;
+      panX = 0;
+    } else {
+      floorLeft = Math.round(Math.max(w - fw, Math.min(0, floorBaseLeft + panX)));
+      panX = floorLeft - floorBaseLeft;
+    }
+    if (fh <= h) {
+      floorTop = floorBaseTop;
+      panY = 0;
+    } else {
+      floorTop = Math.round(Math.max(h - fh, Math.min(0, floorBaseTop + panY)));
+      panY = floorTop - floorBaseTop;
+    }
+    floorEl.style.left = floorLeft + "px";
+    floorEl.style.top = floorTop + "px";
+  }
+
   function layoutFloor() {
     var w = stageEl.clientWidth;
     var h = stageEl.clientHeight;
@@ -5286,15 +5565,27 @@
     // 방 안(걸을 수 있는 구역)이 화면에 꽉 차도록 맞춘다
     var bw = WALK_BOX.x1 - WALK_BOX.x0;
     var bh = WALK_BOX.y1 - WALK_BOX.y0;
-    var scale = Math.min(w / bw, h / bh);
+    var zoomed = stageZoomed();
+    var scale = Math.min(w / bw, h / bh) * (zoomed ? GROUP_MAP_ZOOM : 1);
     var fw = Math.max(1, Math.round(MAP_W * scale));
     var fh = Math.max(1, Math.round(MAP_H * scale));
-    var cx = (WALK_BOX.x0 + WALK_BOX.x1) / 2 * scale;
-    var cy = (WALK_BOX.y0 + WALK_BOX.y1) / 2 * scale;
-    floorEl.style.left = Math.round(w / 2 - cx) + "px";
-    floorEl.style.top = Math.round(h / 2 - cy) + "px";
     floorEl.style.width = fw + "px";
     floorEl.style.height = fh + "px";
+    var cx = (WALK_BOX.x0 + WALK_BOX.x1) / 2 * scale;
+    var cy = (WALK_BOX.y0 + WALK_BOX.y1) / 2 * scale;
+    floorBaseLeft = Math.round(w / 2 - cx);
+    floorBaseTop = Math.round(h / 2 - cy);
+    floorEl.classList.toggle("wide", zoomed);
+    if (zoomed) {
+      clampPan();
+    } else {
+      panX = 0;
+      panY = 0;
+      floorLeft = floorBaseLeft;
+      floorTop = floorBaseTop;
+      floorEl.style.left = floorLeft + "px";
+      floorEl.style.top = floorTop + "px";
+    }
     var avPx = Math.round(fw * 0.135);
     if (avPx < 24) avPx = 24;
     if (avPx > 56) avPx = 56;
@@ -5640,24 +5931,37 @@
     var hasName = myName !== "";
     var hasText = textInput.value.trim() !== "";
     var hasTarget = activeRoomId !== "";
-    sendBtn.disabled = isSending || !hasName || !hasText || !hasTarget;
+    var left = isLeftRoom(activeRoom());
+    sendBtn.disabled = isSending || !hasName || !hasText || !hasTarget || left;
   }
 
   // 방이 하나도 없으면(코드로 들어온 방이 없으면) 입장 게이트를 띄우고 입력줄을 잠근다.
   // 모르는 사람이 앱만 열어서 방장에게 말을 거는 길을 없앤 대신, 코드 입장으로 안내한다.
   function syncRoomGate() {
     var empty = stateLoaded && !viewerMode && rooms.length === 0;
+    var left = !viewerMode && stateLoaded && isLeftRoom(activeRoom());
     if (roomGate) roomGate.classList.toggle("hidden", !empty);
     if (roomGateSub && empty) {
       roomGateSub.textContent = (myRole === "owner")
         ? "아직 방이 없어요. 새 방을 만들면 6자리 코드가 발급되고, 받은 코드가 있으면 코드로 입장하세요."
         : "초대받은 6자리 방 코드가 있어야 대화할 수 있어요. 코드 없이는 누구도 이 메신저로 먼저 말을 걸 수 없습니다.";
     }
-    if (composerEl) composerEl.classList.toggle("locked", empty);
+    if (composerEl) composerEl.classList.toggle("locked", empty || left);
     if (textInput) {
-      textInput.disabled = empty;
-      textInput.placeholder = empty ? "방 코드로 입장하면 말할 수 있어요" : "보낼 말 입력";
+      textInput.disabled = empty || left;
+      textInput.placeholder = empty
+        ? "방 코드로 입장하면 말할 수 있어요"
+        : (left ? "나간 방 · 보기 전용" : "보낼 말 입력");
     }
+    if (leftBar) leftBar.classList.toggle("hidden", !left);
+    if (leftSub && left) {
+      leftSub.textContent = "나간 뒤에 남들이 나눈 말은 보이지 않아요. 다시 들어가려면 방장에게 새 코드를 받아야 해요.";
+    }
+    if (left) {
+      if (reconnectBar) reconnectBar.classList.add("hidden");
+      if (roomReissueBtn) roomReissueBtn.classList.add("hidden");
+    }
+    if (decoBtn) decoBtn.classList.toggle("hidden", left);
   }
 
   function activeRoom() {
@@ -5673,6 +5977,11 @@
       if (rooms[i].room_id === roomId) return rooms[i];
     }
     return null;
+  }
+
+  // 나간 방(추억 보관함) — 떠나기 전 대화만 읽을 수 있는 방
+  function isLeftRoom(room) {
+    return !!(room && (room.is_left || room.archived));
   }
 
   function unreadBadgeText(n) {
@@ -5719,6 +6028,7 @@
   // 이 방을 여기까지 읽었다고 서버에 남긴다 (보기 전용에서는 절대 호출하지 않는다)
   function markRoomRead(roomId, lastReadId) {
     if (!roomId || viewerMode) return;
+    if (isLeftRoom(roomOf(roomId))) return;   // 나간 방은 읽음 기록을 남기지 않는다
     if (readInFlight[roomId]) return;
     readInFlight[roomId] = true;
     var room = roomOf(roomId);
@@ -5755,6 +6065,7 @@
     if (!activeRoomId || viewerMode) return;
     if (!isFollowing()) return;
     var room = roomOf(activeRoomId);
+    if (isLeftRoom(room)) return;   // 나간 방은 읽음 처리하지 않는다
     if (pendingNewCount > 0) {
       pendingNewCount = 0;
       renderUnreadUI();
@@ -5766,7 +6077,8 @@
   function renderRoomList() {
     var sig = JSON.stringify(rooms.map(function (r) {
       return [r.room_id, r.label, r.msg_count, (r.avatar_data || ""), r.invite_code || "",
-              !!r.guest_joined, roomUnread(r), (r.last_read_msg_id || 0), !!r.is_new, !!r.is_host];
+              !!r.guest_joined, roomUnread(r), (r.last_read_msg_id || 0), !!r.is_new, !!r.is_host,
+              !!r.is_group, r.member_count || 0, r.max_members || 2];
     })) + "|" + activeRoomId + "|" + (deleteArm.id || "");
     if (sig === lastRoomsSig) return;
     lastRoomsSig = sig;
@@ -5808,10 +6120,26 @@
       lbl.textContent = room.label || "대화상대";
       btn.appendChild(lbl);
 
-      if (room.is_new && !room.guest_joined) {
+      if (isLeftRoom(room)) {
+        var goneTag = document.createElement("span");
+        goneTag.className = "room-count room-count-left";
+        goneTag.textContent = "💨 나간 방";
+        goneTag.title = "나간 방이에요 — 떠나기 전 대화만 볼 수 있어요";
+        btn.appendChild(goneTag);
+      } else if (room.is_group) {
+        var sizeEl = document.createElement("span");
+        var sizeNow = parseInt(room.member_count, 10) || 1;
+        var sizeCap = parseInt(room.max_members, 10) || 8;
+        sizeEl.className = "room-count room-count-group";
+        sizeEl.textContent = sizeNow + "/" + sizeCap + "명";
+        sizeEl.title = "단체방 · 지금 " + sizeNow + "명(최대 " + sizeCap + "명) · 전체 메시지 " + room.msg_count + "개";
+        btn.appendChild(sizeEl);
+      } else if (room.is_new && !room.guest_joined) {
+        var left = needsReconnect(room);
         var wait = document.createElement("span");
-        wait.className = "room-count";
-        wait.textContent = "코드 대기";
+        wait.className = "room-count" + (left ? " room-count-left" : "");
+        wait.textContent = left ? "상대 나감" : "코드 대기";
+        wait.title = left ? "상대방이 나갔습니다 — 새 코드를 발급해 다시 연결하세요" : "아직 아무도 들어오지 않았어요";
         btn.appendChild(wait);
       } else if (room.msg_count > 0) {
         var cnt = document.createElement("span");
@@ -5836,22 +6164,66 @@
       });
       row.appendChild(btn);
 
-      var leaving = isLeavingRoom(room);
+      var leftRoom = isLeftRoom(room);
+      var leaving = !leftRoom && isLeavingRoom(room);
       var armed = isArmed(room.room_id);
       var del = document.createElement("button");
       del.type = "button";
       del.className = "room-del" + (armed ? " armed" : "");
-      del.textContent = armed ? "정말 삭제" : (leaving ? "나가기" : "삭제");
-      del.title = leaving
-        ? "이 방에서 나가면 내 목록에서 사라지고, 방장은 계속 쓸 수 있어요"
-        : "이 방과 안의 대화를 지웁니다";
+      del.textContent = leftRoom
+        ? "🗑️ 치우기"
+        : (leaving
+          ? (armed ? "정말 나가기" : "🚪 나가기")
+          : (armed ? "정말 삭제" : "삭제"));
+      del.title = leftRoom
+        ? "이 나간 방을 내 목록에서만 치웁니다 (방과 다른 사람 기록은 그대로)"
+        : (leaving
+          ? "이 방에서 나가면 내 목록에서 사라져요. 다시 들어가려면 방장에게 새 코드를 받아야 해요"
+          : "이 방과 안의 대화를 지웁니다");
       del.addEventListener("click", function (e) {
         e.stopPropagation();
+        if (leftRoom) {
+          forgetRoom(room);
+          return;
+        }
         askDeleteRoom(room);
       });
       row.appendChild(del);
       roomListEl.appendChild(row);
     });
+  }
+
+  // 나간 방을 내 목록에서만 치운다 (추억 보관함 삭제 — 방과 다른 사람 기록은 그대로)
+  var forgettingRoom = false;
+
+  function forgetRoom(room) {
+    if (!room || forgettingRoom) return;
+    if (viewerBlocked(VIEWER_SAVE_MSG)) return;
+    forgettingRoom = true;
+    setStatus("나간 방을 목록에서 치우는 중…");
+    postJSON("api/rooms/forget", { room_id: room.room_id })
+      .then(function (res) {
+        var d = res.data || {};
+        if (!res.ok || !d.ok) {
+          setStatus(saveFailText(d, "나간 방을 치우지 못했어요."));
+          return;
+        }
+        if (activeRoomId === room.room_id) activeRoomId = "";
+        lastRoomsSig = "";
+        lastMsgsSig = "";
+        lastPropsSig = "";
+        avatarNodes = {};
+        avatarsLayer.textContent = "";
+        propsLayer.textContent = "";
+        setStatus("나간 방을 목록에서 치웠어요.");
+        fetchState(false);
+      })
+      .catch(function () {
+        setStatus("나간 방을 치우지 못했어요. 연결을 확인해 주세요.");
+      })
+      .then(function () {
+        forgettingRoom = false;
+      });
   }
 
   function selectRoom(roomId) {
@@ -5890,10 +6262,96 @@
   }
 
   // 방 목록 모달 안의 동작 버튼(방 코드는 코드가 있는 방일 때만)
+  function roomHasOpenCode(room) {
+    if (!room || !room.invite_code) return false;
+    if (room.is_group) {
+      return (parseInt(room.member_count, 10) || 1) < (parseInt(room.max_members, 10) || 8);
+    }
+    return !room.guest_joined;
+  }
+
   function updateRoomActions() {
     var room = activeRoom();
-    var hasCode = !!(room && room.invite_code && !room.guest_joined);
+    var hasCode = roomHasOpenCode(room);
     if (roomCodeBtn) roomCodeBtn.classList.toggle("hidden", !hasCode);
+    if (roomReissueBtn) roomReissueBtn.classList.toggle("hidden", !needsReconnect(room));
+  }
+
+  // 상대가 나가 코드가 지워진 방 — 방장이 새 코드를 발급해야 다시 연결된다
+  function needsReconnect(room) {
+    if (!room || !room.is_host) return false;
+    if (room.is_group) {
+      var sizeNow = parseInt(room.member_count, 10) || 1;
+      var sizeCap = parseInt(room.max_members, 10) || 8;
+      return !room.invite_code && sizeNow < sizeCap;
+    }
+    return !room.guest_joined && !room.invite_code;
+  }
+
+  // 상대가 나간 방을 보고 있으면 화면 위에 새 코드 발급 안내를 띄운다
+  function syncReconnectBar() {
+    var room = activeRoom();
+    var show = needsReconnect(room) && !viewerMode;
+    if (reconnectBar) reconnectBar.classList.toggle("hidden", !show);
+    if (show) {
+      var group = isGroupRoom(room);
+      var title = reconnectBar ? reconnectBar.querySelector(".reconnect-title") : null;
+      if (title) {
+        title.textContent = group
+          ? "참여자가 나갔습니다 · 다시 부르려면 새 코드를 발급하세요"
+          : "상대방이 나갔습니다 · 다시 연결하려면 새 코드를 발급하세요";
+      }
+      if (reconnectSub) {
+        reconnectSub.textContent = group
+          ? "나간 사람은 예전 6자리 코드로 다시 들어올 수 없어요. 남은 참여자는 그대로 있고, 새 코드를 받은 사람만 들어옵니다."
+          : "나간 사람은 예전 6자리 코드로 다시 들어올 수 없어요. 새 코드를 받은 한 사람만 들어옵니다.";
+      }
+    }
+    if (roomReissueBtn) roomReissueBtn.classList.toggle("hidden", !needsReconnect(activeRoom()));
+  }
+
+  // 새 코드 발급 요청 — 서버가 방장에게만 허여한다. 받은 뒤 바로 코드 시트를 열어 준다
+  var reissuingCode = false;
+
+  function reissueRoomCode(room) {
+    var target = room || activeRoom();
+    if (!target) return;
+    if (viewerBlocked(VIEWER_SAVE_MSG)) return;
+    if (reissuingCode) return;
+    reissuingCode = true;
+    if (reconnectBtn) reconnectBtn.disabled = true;
+    setStatus("새 방 코드를 발급하는 중…");
+    postJSON("api/rooms/reissue", { room_id: target.room_id })
+      .then(function (res) {
+        var d = res.data || {};
+        if (!res.ok || !d.ok) {
+          setStatus(saveFailText(d, "새 방 코드를 발급하지 못했어요."));
+          return;
+        }
+        var r = roomOf(target.room_id);
+        var code = d.invite_code || "";
+        if (r) {
+          r.invite_code = code || r.invite_code;
+          if (d.room) {
+            r.invite_code = d.room.invite_code || r.invite_code;
+            r.guest_joined = !!d.room.guest_joined;
+            r.label = d.room.label || r.label;
+          }
+        }
+        lastRoomsSig = "";
+        renderRoomList();
+        updateRoomActions();
+        updateRoomHead();
+        setStatus("새 방 코드를 발급했어요. 받은 코드를 알려 주면 다시 연결됩니다.");
+        openCodeModal(r || target);
+      })
+      .catch(function () {
+        setStatus("새 방 코드를 발급하지 못했어요. 연결을 확인해 주세요.");
+      })
+      .then(function () {
+        reissuingCode = false;
+        if (reconnectBtn) reconnectBtn.disabled = false;
+      });
   }
 
   // ---------- 방 삭제 · 나가기 (2단계 확인) ----------
@@ -5979,8 +6437,12 @@
         renderRoomList();
         renderUnreadUI();
         updateRoomActions();
-        setStatus(leaving ? "방에서 나왔어요." : "방을 지웠어요.");
-        fetchState(false);
+        var doneText = leaving
+          ? "방에서 나왔어요. 다시 들어가려면 방장에게 새 코드를 받아야 해요."
+          : "방을 지웠어요.";
+        setStatus(doneText);
+        // fetchState 가 상태줄을 비우므로, 나갔다는 확인은 그 뒤에 다시 남긴다
+        fetchState(false).then(function () { setStatus(doneText); });
       })
       .catch(function () {
         setStatus("방을 정리하지 못했어요. 연결을 확인해 주세요.");
@@ -5991,10 +6453,23 @@
   }
 
   // ---------- 새 방 (이름·초대할 분을 적고 한 번에) ----------
+  var newRoomMax = 2;   // 2 = 1:1 방, 8 = 단체방
+
+  function setNewRoomKind(max) {
+    newRoomMax = (parseInt(max, 10) || 2) > 2 ? 8 : 2;
+    if (!newRoomKind) return;
+    var chips = newRoomKind.querySelectorAll(".kind-chip");
+    for (var i = 0; i < chips.length; i++) {
+      var cm = parseInt(chips[i].getAttribute("data-max"), 10) || 2;
+      chips[i].classList.toggle("on", cm === newRoomMax);
+    }
+  }
+
   function openNewRoom() {
     if (viewerBlocked(VIEWER_SAVE_MSG)) return;
     newRoomName.value = "";
     newRoomTarget.value = "";
+    setNewRoomKind(newRoomMax);   // 지난번에 고른 방 종류를 그대로 보여 준다
     newRoomGo.disabled = false;
     closeRoomModal();
     newRoomModal.classList.add("open");
@@ -6013,6 +6488,8 @@
   var INVITE_LINK = "https://pickle.com/m/sZaBvTY5g39FIMVRT6vS5A";
   var creatingRoom = false;
   var codeRoom = null;
+  // 코드 시트에 지금 그려 둔 상태(코드|상대 입장 여부) — 5초 폴링마다 글을 다시 쓰지 않게 한다
+  var codeSheetSig = "";
   // 피클이 읽어 갈 초대 정보 (mini-app state get 으로 읽는다)
   var PENDING_CODE_KEY = "pending_invite_code";
   var PENDING_TARGET_KEY = "pending_invite_target";
@@ -6045,6 +6522,31 @@
     return "전용 메신저에서 같이 대화해요!\n방 코드: " + code + "\n링크: " + INVITE_LINK;
   }
 
+  function codeStateText(room) {
+    if (!room) return "";
+    if (room.is_group) {
+      var sizeNow = parseInt(room.member_count, 10) || 1;
+      var sizeCap = parseInt(room.max_members, 10) || 8;
+      if (sizeNow >= sizeCap) {
+        return "정원(" + sizeCap + "명)이 모두 찼어요. 참여자가 나간 뒤에 새 코드를 알려 줄 수 있어요.";
+      }
+      if (sizeNow > 1) {
+        return sizeNow + "/" + sizeCap + "명이 함께하고 있어요. 이 코드로 " + (sizeCap - sizeNow) + "명 더 들어올 수 있어요.";
+      }
+      return "아직 아무도 들어오지 않았어요. 이 코드로 " + sizeCap + "명까지 들어올 수 있어요.";
+    }
+    return room.guest_joined
+      ? "이미 한 분이 들어와 있어요. 이 방은 둘이서 쓰는 방이에요."
+      : "아직 아무도 들어오지 않았어요.";
+  }
+
+  function codeSubText(room) {
+    if (room && room.is_group) {
+      return "이 6자리 코드를 아는 사람이 정원 " + (parseInt(room.max_members, 10) || 8) + "명까지 들어올 수 있어요.";
+    }
+    return "이 6자리 코드를 알려 준 한 사람이 이 방으로 들어올 수 있어요.";
+  }
+
   function openCodeModal(room, target) {
     var targetRoom = room || activeRoom();
     if (!targetRoom || !targetRoom.invite_code) {
@@ -6055,20 +6557,46 @@
     codeRoom = targetRoom;
     codeRoomName.textContent = targetRoom.label || "내 대화방";
     codeBig.textContent = targetRoom.invite_code;
-    codeSub.textContent = "이 6자리 코드를 알려 준 한 사람이 이 방으로 들어올 수 있어요.";
-    if (targetRoom.guest_joined) {
-      codeState.textContent = "이미 한 분이 들어와 있어요. 이 방은 둘이서 쓰는 방이에요.";
-    } else {
-      codeState.textContent = "아직 아무도 들어오지 않았어요.";
-    }
+    codeSub.textContent = codeSubText(targetRoom);
+    codeState.textContent = codeStateText(targetRoom);
     codeText.value = inviteTextFor(targetRoom);
     var wanted = (typeof target === "string" ? target.trim() : "") || pendingTargetFor(targetRoom.invite_code);
     codeTargetInput.value = wanted;
+    codeSheetSig = (targetRoom.invite_code || "") + "|" + (targetRoom.guest_joined ? 1 : 0);
     codeModal.classList.add("open");
   }
 
   function closeCodeModal() {
     codeModal.classList.remove("open");
+  }
+
+  // 코드 시트를 열어 둔 사이 상대가 들어오거나 나가면 시트 내용을 지금 상태에 맞춘다.
+  // 나가서 코드가 지워졌으면 예전 코드를 보여 주지 않고 시트를 닫는다.
+  function refreshCodeSheet() {
+    if (!codeRoom || !codeModal.classList.contains("open")) return;
+    var r = roomOf(codeRoom.room_id);
+    if (!r) {
+      closeCodeModal();
+      return;
+    }
+    codeRoom = r;
+    if (!r.invite_code) {
+      closeCodeModal();
+      codeSheetSig = "";
+      if (needsReconnect(r)) {
+        setStatus(r.is_group
+          ? "참여자가 나갔어요. 새 코드를 발급해 다시 불러 주세요."
+          : "상대방이 나갔어요. 새 코드를 발급해 다시 연결해 주세요.");
+      }
+      return;
+    }
+    var sig = r.invite_code + "|" + (r.guest_joined ? 1 : 0) + "|" + (r.member_count || 0) + "|" + (r.max_members || 2);
+    if (sig === codeSheetSig) return;
+    codeSheetSig = sig;
+    codeBig.textContent = r.invite_code;
+    codeSub.textContent = codeSubText(r);
+    codeState.textContent = codeStateText(r);
+    codeText.value = inviteTextFor(r);
   }
 
   function copyInviteText() {
@@ -6114,8 +6642,8 @@
     if (viewerBlocked(VIEWER_SAVE_MSG)) return;
     creatingRoom = true;
     newRoomGo.disabled = true;
-    setStatus("새 방을 만드는 중…");
-    postJSON("api/rooms/create", { label: label || "" })
+    setStatus(newRoomMax > 2 ? "단체방을 만드는 중…" : "새 방을 만드는 중…");
+    postJSON("api/rooms/create", { label: label || "", max_members: newRoomMax })
       .then(function (res) {
         var d = res.data || {};
         if (!res.ok || !d.ok) {
@@ -6128,7 +6656,11 @@
           if (d.room.invite_code) savePendingInvite(d.room.invite_code, target || "");
           switchToRoom(d.room.room_id);
           openCodeModal(d.room, target || "");
-          setStatus("방을 만들었어요. 코드를 그대로 보내면 한 분이 바로 들어올 수 있어요.");
+          if (d.room.is_group) {
+            setStatus("단체방을 만들었어요. 이 코드를 아는 사람이 " + (d.room.max_members || 8) + "명까지 들어올 수 있어요.");
+          } else {
+            setStatus("방을 만들었어요. 코드를 그대로 보내면 한 분이 바로 들어올 수 있어요.");
+          }
         }
       })
       .catch(function () {
@@ -6192,7 +6724,13 @@
         }
         closeJoinModal();
         if (d.room && d.room.room_id) switchToRoom(d.room.room_id);
-        setStatus(d.already ? "이미 들어와 있는 방이에요." : "방에 들어왔어요!");
+        if (d.already) {
+          setStatus("이미 들어와 있는 방이에요.");
+        } else if (d.room && d.room.is_group) {
+          setStatus("단체방에 들어왔어요! (" + (d.room.member_count || 1) + "/" + (d.room.max_members || 8) + "명)");
+        } else {
+          setStatus("방에 들어왔어요!");
+        }
       })
       .catch(function () {
         joinError.textContent = "연결을 확인해 주세요.";
@@ -6359,10 +6897,17 @@
     roomPickBtn.title = room ? "대화방 바꾸기 · 새 방 만들기" : "새 방 만들기 · 코드로 입장";
     renderUnreadUI();
 
-    var code = (room && room.invite_code && !room.guest_joined) ? room.invite_code : "";
-    roomCodeChip.textContent = code ? "코드 " + code : "";
+    var code = roomHasOpenCode(room) ? room.invite_code : "";
+    if (code && isGroupRoom(room)) {
+      roomCodeChip.textContent = "코드 " + code + " · " +
+        (parseInt(room.member_count, 10) || 1) + "/" + (parseInt(room.max_members, 10) || 8) + "명";
+    } else {
+      roomCodeChip.textContent = code ? "코드 " + code : "";
+    }
     roomCodeChip.classList.toggle("hidden", !code);
     roomCodeChip.title = code ? "방 코드 " + code + " — 눌러서 초대 문구 복사" : "";
+    syncReconnectBar();
+    refreshCodeSheet();
 
     var title = (space && space.room_title) ? space.room_title : "";
     roomTitleChip.textContent = title;
@@ -6500,10 +7045,11 @@
     // 대화를 넘겨 보는 중에도 아바타는 현재 위치에 고정 (말풍선 내용만 바뀐다)
     var spot = displaySpot(p);
     var mine = isMePerson(p);
+    var gone = !!p.gone;
     node.style.left = (spot.x * 100) + "%";
     node.style.top = (spot.y * 100) + "%";
     node.style.zIndex = String(10 + Math.round(spot.y * 100));
-    node.className = "av" + (mine ? " me" : "");
+    node.className = "av" + (mine ? " me" : "") + (gone ? " gone" : "");
 
     var sig = (p.user_id || p.role) + "|" + (p.name || "") + "|" + (p.avatar || "") + "|" + (mine ? "me" : "other");
     if (node._sig !== sig) {
@@ -6525,7 +7071,22 @@
       nameEl.textContent = p.name || "";
     }
 
+    // 먼저 떠난 사람: 이름 위에 '💨 먼저 나감' 배지를 붙인다
+    if (gone) {
+      if (!node._goneBadge) {
+        var gb = document.createElement("div");
+        gb.className = "av-gone-badge";
+        gb.textContent = "💨 먼저 나감";
+        node.appendChild(gb);
+        node._goneBadge = gb;
+      }
+    } else if (node._goneBadge) {
+      node.removeChild(node._goneBadge);
+      node._goneBadge = null;
+    }
+
     // 지금 보고 있는 대화: 그 사람 말은 진하게, 상대의 직전 말은 흐리게
+    // (단체방은 여럿이라 옅은 말풍선까지 띄우면 서로 가려서 지금 말하는 사람 것만 보여 준다)
     var i = activeIndex();
     var shown = null;
     var faded = false;
@@ -6533,12 +7094,26 @@
       shown = null;
     } else if (messages[i] && samePerson(p, messages[i])) {
       shown = messages[i];
+    } else if (isGroupRoom(activeRoom())) {
+      shown = null;
     } else {
       shown = lastMessageForPerson(p, i - 1);
       faded = true;
     }
     setBubble(node, shown, faded);
     updateBubbleNav(node, shown, faded);
+    if (gone) {
+      var bubEl = node.querySelector(".bubble");
+      if (bubEl && shown && !bubEl.classList.contains("hidden")) {
+        var note = bubEl.querySelector(".bubble-gone-note");
+        if (!note) {
+          note = document.createElement("div");
+          note.className = "bubble-gone-note";
+          note.textContent = "이 말을 남기고 떠났어요 👣";
+          bubEl.insertBefore(note, node._nav || null);
+        }
+      }
+    }
     node.classList.toggle("focus", !!shown && !faded);
 
     // 우상단 표정 배지: 그 대화의 emotion. 과거 대화를 볼 때도 그 시점 표정으로 바뀐다.
@@ -6552,7 +7127,8 @@
   function renderAvatarsLayer() {    var seen = {};
     for (var i = 0; i < people.length; i++) {
       var p = people[i];
-      var key = p.role;
+      // 단체방은 사람마다 아바타를 하나씩 그려야 하므로 user_id로 구분한다
+      var key = p.gone ? ("gone:" + p.user_id) : (p.user_id || p.role);
       seen[key] = true;
       var node = avatarNodes[key];
       if (!node) {
@@ -6676,6 +7252,20 @@
 
   function renderStage() {
     var hasRoom = !!activeRoomId && !!space;
+    var group = isGroupRoom(activeRoom());
+    if (activeRoomId !== zoomRoomId) {
+      // 다른 방으로 옴 → 단체방은 넓은 맵 전체보기로 연다
+      zoomRoomId = activeRoomId;
+      groupZoom = false;
+      panX = 0;
+      panY = 0;
+    }
+    if (stageEl) stageEl.classList.toggle("groupmap", group);
+    if (mapZoomBtn) {
+      mapZoomBtn.classList.toggle("hidden", !group);
+      mapZoomBtn.textContent = groupZoom ? "🗺️ 전체보기" : "🔍 확대";
+      mapZoomBtn.title = groupZoom ? "넓은 맵을 한눈에 보기" : "넓은 맵을 1.8배로 확대해서 보기";
+    }
     if (hasRoom) {
       stageEmpty.classList.add("hidden");
       roomChips.classList.remove("hidden");
@@ -6688,7 +7278,10 @@
       lastPropsSig = "";
     }
     updateScrub();
-    if (!hasRoom) return;
+    if (!hasRoom) {
+      if (reconnectBar) reconnectBar.classList.add("hidden");
+      return;
+    }
     renderPropsLayer();
     renderAvatarsLayer();
     updateRoomHead();
@@ -6713,6 +7306,10 @@
   }
 
   function moveMe(x, y) {
+    if (isLeftRoom(activeRoom())) {
+      setStatus("나간 방이에요 · 떠나기 전 대화만 볼 수 있어요.");
+      return;
+    }
     for (var i = 0; i < people.length; i++) {
       if (isMePerson(people[i])) {
         people[i].x = x;
@@ -6968,12 +7565,26 @@
         dragState.moved = true;
         suppressClick = true;
       } else if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) {
-        dragState.axis = "x";
         dragState.moved = true;
         suppressClick = true;
+        if (stageZoomed()) {
+          // 단체방 넓은 맵: 옆으로 밀면 다음 대화 대신 지도를 민다
+          dragState.axis = "pan";
+          dragState.panX = panX;
+          dragState.panY = panY;
+        } else {
+          dragState.axis = "x";
+        }
       } else {
         return;
       }
+    }
+    if (dragState.axis === "pan") {
+      if (e.cancelable) e.preventDefault();
+      panX = (dragState.panX || 0) + dx;
+      panY = (dragState.panY || 0) + dy;
+      clampPan();
+      return;
     }
     if (e.cancelable) e.preventDefault();
     // 시작점에서 민 거리로 칸을 센다 (아래·오른쪽 = 이전, 위·왼쪽 = 다음)
@@ -8497,7 +9108,7 @@
   var updateDismissed = false;
   var DRAFT_KEY = "pm_draft_v1";
   // 서버 응답이 오기 전에도 페이지 자체 버전을 보여 준다 (app.py의 APP_VERSION과 함께 올린다)
-  var PAGE_VERSION = "2026.12.13-r15";
+  var PAGE_VERSION = "2026.12.13-r17";
   try {
     var mv = document.querySelector('meta[name="app-version"]');
     if (mv && mv.getAttribute("content")) PAGE_VERSION = mv.getAttribute("content");
@@ -8856,6 +9467,23 @@
   roomClose.addEventListener("click", closeRoomModal);
   roomBack.addEventListener("click", closeRoomModal);
   roomNewBtn.addEventListener("click", openNewRoom);
+  if (newRoomKind) {
+    Array.prototype.forEach.call(newRoomKind.querySelectorAll(".kind-chip"), function (chip) {
+      chip.addEventListener("click", function () {
+        setNewRoomKind(chip.getAttribute("data-max"));
+      });
+    });
+  }
+  if (mapZoomBtn) {
+    mapZoomBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      groupZoom = !groupZoom;
+      panX = 0;
+      panY = 0;
+      renderStage();
+      setStatus(stageZoomed() ? "넓은 맵을 1.8배로 확대했어요. 옆으로 밀면 둘러볼 수 있어요." : "넓은 맵을 한눈에 보고 있어요.");
+    });
+  }
   newRoomBack.addEventListener("click", closeNewRoom);
   newRoomClose.addEventListener("click", closeNewRoom);
   newRoomGo.addEventListener("click", createRoomFromSheet);
@@ -8883,6 +9511,24 @@
   });
   roomJoinBtn.addEventListener("click", openJoinModal);
   roomCodeBtn.addEventListener("click", function () { openCodeModal(); });
+  if (roomReissueBtn) {
+    roomReissueBtn.addEventListener("click", function () { reissueRoomCode(); });
+  }
+  if (reconnectBtn) {
+    reconnectBtn.addEventListener("click", function () { reissueRoomCode(); });
+  }
+  if (leftRejoin) {
+    leftRejoin.addEventListener("click", function () {
+      if (viewerBlocked(VIEWER_SAVE_MSG)) return;
+      openJoinModal();
+    });
+  }
+  if (leftForget) {
+    leftForget.addEventListener("click", function () {
+      var room = activeRoom();
+      if (room) forgetRoom(room);
+    });
+  }
   guideBtn.addEventListener("click", function () { openGuide(); });
   gameBtn.addEventListener("click", openGame);
   gameClose.addEventListener("click", closeGame);
