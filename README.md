@@ -23,7 +23,7 @@ cd pickle-private-messenger
 - `assets/` 그림은 `index.html` 이 상대 경로로 씁니다. 빠지면 방 배경·철문 소품이 비어 보입니다.
 - `bundle_source.py` 는 손대지 않습니다. 앱 안 `📲 앱 설치` 의 설치 파일(.zip)이 이 사본에서 페이지를 꺼냅니다.
 
-**3. 설치 — 보안 플래그 `--received` 필수**
+**3. 설치 — 받은 코드 표시 `--received` 필수**
 
 ```bash
 mini-app create index.html --icon 💬 --received
