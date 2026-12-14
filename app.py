@@ -24,7 +24,7 @@ THEME_LABEL = "임시 테마 · 용쟁호투 5-4 감옥"
 THEME_IDS = (THEME_ID,)
 
 # 화면이 새 버전을 알아채는 데 쓰는 버전 문자열. 페이지를 고쳐 배포할 때마다 올린다.
-APP_VERSION = "2026.12.13-r19"
+APP_VERSION = "2026.12.13-r20"
 
 # --- 단체방 (최대 8명) ------------------------------------------------------
 # 1:1 방(max_members 2)은 예전 그대로 두고, 새 단체방만 8명까지 들어온다.
@@ -1345,6 +1345,7 @@ def load():
         bundle=BUNDLE_NAME,
         footer_link=footer_link_for_request(),
         app_cards=card_presets(),
+        dev_apps=DEV_APPS,
         is_owner=(role == "owner"),
     )
 
@@ -1765,6 +1766,7 @@ def state():
             is_owner=(role == "owner"),
             footer_link=footer_link_from_meta(conn),
             app_cards=card_presets(),
+            dev_apps=DEV_APPS,
         )
     finally:
         conn.close()

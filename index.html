@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="2026.12.13-r19">
+<meta name="app-version" content="2026.12.13-r20">
 <title>전용 메신저</title>
 <style>
   :root {
@@ -3789,13 +3789,224 @@
     overflow-wrap: anywhere;
   }
   .build-hero-lead b { color: var(--text); }
+  /* 제작: 원심무형 — 창 맨 위에서 한눈에 보이게 */
   .build-maker {
-    margin-top: 6px;
-    font-size: 10.5px;
-    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    margin-top: 8px;
+    padding: 3px 10px 3px 9px;
+    border: 1px solid var(--gold-border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--gold);
+    font-size: 11px;
+    font-weight: 900;
     letter-spacing: 0.01em;
-    color: var(--text-muted);
+    white-space: nowrap;
   }
+  .build-maker b { color: var(--text); font-weight: 900; }
+
+  /* 설치 창의 두 묶음 — ① 이 앱 설치 방법 ② 제작자가 만든 다른 앱 */
+  .build-sec {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    margin-top: 2px;
+    padding-left: 2px;
+  }
+  .build-sec-num {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 19px;
+    height: 19px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #f2d391, #d5a244);
+    color: #21160a;
+    font-family: "JetBrains Mono", Pretendard, monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .build-sec-title {
+    flex-shrink: 0;
+    font-size: 12.5px;
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .build-sec-note {
+    min-width: 0;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* GitHub 한 줄 복사 — 주소 한 줄과 복사 버튼만 */
+  .build-cmd {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 10px 11px 11px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: var(--surface-muted);
+  }
+  .build-cmd-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .build-cmd-kicker {
+    flex-shrink: 0;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--gold-soft);
+    color: var(--gold);
+    font-size: 9.5px;
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .build-cmd-note {
+    min-width: 0;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .build-cmd-url {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 8px 9px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text);
+    font-family: "JetBrains Mono", Pretendard, monospace;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-overflow: ellipsis;
+  }
+  .build-cmd-url:focus { outline: 2px solid var(--gold-border); outline-offset: 1px; }
+  /* .install-copy 는 아래(보기 전용 상자)에서 width:100% 로 정의되므로 한 단계 더 좁혀 잡는다 */
+  .build-cmd-head .install-copy.build-cmd-copy {
+    flex-shrink: 0;
+    width: auto;
+    min-width: 58px;
+    min-height: 30px;
+    margin-left: auto;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  .build-cmd-help {
+    margin: 0;
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .build-cmd-help b { color: var(--text); }
+
+  /* 안드로이드에서 .zip 을 받은 뒤 — 공유창에서 바로 누르면 설치가 안 된다 */
+  .build-android {
+    flex-shrink: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    padding: 9px 10px;
+    border: 1px dashed var(--gold-border);
+    border-radius: 12px;
+    background: var(--gold-soft);
+  }
+  .build-android-ico { flex-shrink: 0; font-size: 14px; line-height: 1.35; }
+  .build-android-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .build-android-body b { color: var(--text); font-weight: 800; }
+
+  /* 제작자가 만든 다른 앱 — 이 파일에 직접 쓴 고정 <a href> 만 앱 안에서 열린다.
+     목록은 tools/sync_dev_app_list.py 가 mini-apps/_shared/dev_app_list.json 으로 다시 쓴다. */
+  .dev-promo {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
+  .dev-promo-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    padding: 10px 11px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-muted);
+    color: var(--text);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .dev-promo-item:active { opacity: 0.85; }
+  .dev-promo-item.is-game {
+    border-color: var(--gold-border);
+    background: linear-gradient(180deg, #f2d391, #d5a244);
+    color: #21160a;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+  .dev-promo-ico {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--surface);
+    font-size: 16px;
+    line-height: 1;
+  }
+  .dev-promo-item.is-game .dev-promo-ico { background: rgba(255, 255, 255, 0.45); }
+  .dev-promo-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .dev-promo-title {
+    font-size: 12.5px;
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .dev-promo-sub {
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.4;
+    opacity: 0.72;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .dev-promo-chev { flex-shrink: 0; margin-left: auto; font-size: 15px; font-weight: 900; opacity: 0.55; }
 
   .build-dl {
     flex-shrink: 0;
@@ -3893,19 +4104,6 @@
   }
   .build-prime .build-send-title { font-size: 14px; }
   .build-prime .build-send-sub { font-size: 10.5px; opacity: 0.85; }
-  .build-sep {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    color: var(--text-muted);
-  }
-  .build-sep::before,
-  .build-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-
   /* 앱 설치 — 가장 빠른 길: 피클이 연락처의 피클로 설치 파일을 직접 보낸다 */
   .build-fast { flex-shrink: 0; display: flex; flex-direction: column; gap: 5px; }
   .build-fast.hidden { display: none; }
@@ -4560,20 +4758,6 @@
     </div>
     <a class="contact-ask" id="roomContactAsk" href="prompt:전용 메신저에서 피클 연락처로 대화 신청을 보내 주세요.">📨 피클 연락처로 대화 신청</a>
     <div class="room-list" id="roomList"></div>
-
-    <div class="start-panel">
-      <a class="start-play" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">🎮 원심무형이 만든 용호유희도 플레이 해보기</a>
-      <button type="button" class="build-entry js-build-open">
-        <span class="build-entry-ico" aria-hidden="true">📲</span>
-        <span class="build-entry-txt">
-          <b>앱 설치</b>
-          <small>내 피클에 한 번에 빌드 · .zip 백업도 있어요</small>
-        </span>
-        <span class="build-entry-chev" aria-hidden="true">›</span>
-      </button>
-      <p class="start-note">내 계정에 독립 메신저가 생겨 <b>방장 수락 없이</b> 바로 써요 · 용호유희도 함께 들어갑니다</p>
-      <p class="start-note viewer-only-note">이 방(원본)에서 방장과 같이 대화하려면 ⋯ → 사용 요청 → '함께 쓰기' 수락이 필요해요</p>
-    </div>
   </div>
 </div>
 
@@ -4752,7 +4936,7 @@
         <span class="build-entry-ico" aria-hidden="true">📲</span>
         <span class="build-entry-txt">
           <b>앱 설치</b>
-          <small>내 피클에 한 번에 빌드 · .zip 백업도 있어요</small>
+          <small>내 피클에 한 번에 설치 · .zip 백업도 있어요</small>
         </span>
         <span class="build-entry-chev" aria-hidden="true">›</span>
       </button>
@@ -4772,24 +4956,49 @@
       <button type="button" class="btn-pill" id="selfBuildClose">닫기</button>
     </div>
 
+    <!-- 제작자 표기 — 창 맨 위에서 바로 보인다 -->
     <div class="build-hero">
       <div class="build-hero-top">
         <span class="build-hero-kicker">INSTALL KIT · 내 피클에 설치</span>
         <span class="build-hero-ver" id="buildVerChip">v…</span>
       </div>
       <div class="build-hero-title">한 번 누르면 내 메신저가 생겨요</div>
-      <p class="build-hero-lead">위에서 아래로, <b>내 피클에게 한 번 부탁</b>하면 그대로 만들어 줘요. 6자리 코드 방 · 12×12 도트 아바타 · 🎮 용호유희까지 그대로 들어갑니다. 파일로 직접 만들려면 아래 <b>보조(.zip)</b>를 쓰세요.</p>
-      <div class="build-maker">제작 · 원심무형</div>
+      <p class="build-hero-lead">6자리 코드 방 · 12×12 도트 아바타 · 🎮 용호유희까지 그대로 들어갑니다. 아래 <b>세 가지 방법</b> 중 편한 것 하나만 쓰면 돼요.</p>
+      <div class="build-maker">제작: <b>원심무형</b></div>
     </div>
 
-    <!-- 1순위: 공개 저장소를 그대로 받아 내 계정에 만든다 (내려받기·올리기 없음) -->
+    <!-- 보기 전용 화면: prompt:·.zip 이 모두 막혀서 GitHub 문장 복사가 유일한 길 -->
+    <div class="build-viewer hidden" id="buildViewerNote">
+      <b>지금은 보기 전용이라 .zip 을 만들 수 없어요.</b>
+      이 화면에서는 설치 버튼(prompt:)도 막혀요. 오른쪽 위 ⋯ → 사용 요청 → '함께 쓰기'를 받거나,
+      아래 <b>설치 문장</b>을 복사해 본인 피클 채팅에 그대로 보내면 <b>수락 없이 바로</b> 설치됩니다.
+    </div>
+
+    <div class="install-box hidden" id="buildInstallBox">
+      <div class="install-box-head">
+        <span class="install-box-kicker">📲 수락 없이 바로 내 피클에 설치하기 (GitHub)</span>
+        <span class="install-box-free">승인 불필요</span>
+      </div>
+      <textarea class="install-cmd" id="buildInstallCmd" rows="2" readonly spellcheck="false" aria-label="설치 문장">https://github.com/ykpark924/pickle-private-messenger 이 링크 보고 내 피클에 설치해줘</textarea>
+      <button type="button" class="install-copy" data-copy="buildInstallCmd">문장 복사</button>
+      <p class="install-note">방장(<b>원심무형</b>)의 <b>함께 쓰기</b> 수락 없이도 위 문장을 본인 피클 채팅에 그대로 보내면 바로 설치됩니다!</p>
+    </div>
+
+    <!-- ① 이 앱 설치 방법 -------------------------------------------------- -->
+    <div class="build-sec">
+      <span class="build-sec-num" aria-hidden="true">1</span>
+      <b class="build-sec-title">이 앱 설치 방법</b>
+      <span class="build-sec-note">셋 중 하나만 하면 돼요</span>
+    </div>
+
+    <!-- ①-1 가장 빠름: 공개 저장소를 그대로 받아 내 계정에 만든다 (파일 없음) -->
     <div class="build-prime-wrap">
       <div class="build-fast-head">
-        <span class="build-fast-kicker">1순위 · 가장 빠름</span>
+        <span class="build-fast-kicker">가장 빠름</span>
         <span class="build-fast-note">파일 내려받기·올리기 없이 한 번에</span>
       </div>
       <a class="build-prime" id="buildPromptLink"
-         href="prompt:https://github.com/ykpark924/pickle-private-messenger 클론해서 mini-app create index.html 로 내 계정에 전용 메신저 설치해 줘.">
+         href="prompt:https://github.com/ykpark924/pickle-private-messenger 이 링크 보고 내 피클에 설치해줘">
         <span class="build-prime-ico" aria-hidden="true">📲</span>
         <span class="build-send-body">
           <span class="build-send-title">📲 내 피클에 이 앱 설치하기</span>
@@ -4799,10 +5008,47 @@
       </a>
     </div>
 
-    <!-- 2순위: 내가 가진 설치 파일을 연락처의 피클로 바로 보낸다 -->
+    <!-- ①-2 GitHub 한 줄 복사 -->
+    <div class="build-cmd">
+      <div class="build-cmd-head">
+        <span class="build-cmd-kicker">설치 한 줄 복사</span>
+        <span class="build-cmd-note">붙여 넣기만 하면 끝</span>
+        <button type="button" class="install-copy build-cmd-copy" data-copy="buildRepoUrl">복사</button>
+      </div>
+      <input type="text" id="buildRepoUrl" class="build-cmd-url"
+             value="https://github.com/ykpark924/pickle-private-messenger 이 링크 보고 내 피클에 설치해줘"
+             readonly spellcheck="false" autocomplete="off" autocorrect="off"
+             aria-label="설치 한 줄">
+      <p class="build-cmd-help">복사해 <b>내 피클 채팅</b>에 붙여 넣으면 설치가 끝나요.</p>
+    </div>
+
+    <!-- ①-3 설치 파일(.zip) 내려받기 + 안드로이드 주의사항 -->
+    <!-- 실제 저장은 이 링크의 기본 동작이 한다. 준비가 끝나면 href(blob:)가 붙고,
+         그때 누르면 같은 제스처 안에서 바로 저장된다. (fetch 뒤 a.click() 은 모바일에서 막힘) -->
+    <a class="build-dl" id="buildDownloadBtn" download="private-messenger.zip" role="button"
+       tabindex="0" aria-describedby="buildDlSub" aria-disabled="true" data-state="idle">
+      <span class="build-dl-ico" id="buildDlIco" aria-hidden="true">📦</span>
+      <span class="build-dl-body">
+        <span class="build-dl-title" id="buildDlTitle">설치 파일(.zip) 내려받기</span>
+        <span class="build-dl-sub" id="buildDlSub">페이지·서버 코드·그림이 한 파일에</span>
+      </span>
+      <span class="build-dl-chip" id="buildDlChip" aria-hidden="true">준비 중</span>
+    </a>
+
+    <div class="build-android">
+      <span class="build-android-ico" aria-hidden="true">📱</span>
+      <div class="build-android-body">
+        <b>안드로이드에서 받았다면</b>
+        <span>공유창에서 <b>피클을 바로 누르지 말고</b>, <b>'내 파일(다운로드)'</b>에 저장한 뒤 피클 채팅 <b>＋</b> → 파일 첨부로 올려 주세요.</span>
+      </div>
+    </div>
+
+    <div class="build-status" id="buildStatus" role="status" aria-live="polite"></div>
+
+    <!-- ①-4 내가 가진 설치 파일을 연락처의 피클로 바로 보낸다 -->
     <div class="build-fast" id="buildSendWrap">
       <div class="build-fast-head">
-        <span class="build-fast-kicker">2순위 · 보내 주기</span>
+        <span class="build-fast-kicker">보내 주기</span>
         <span class="build-fast-note">상대 피클에 .zip 을 그대로</span>
       </div>
       <a class="build-send" id="buildSendLink"
@@ -4816,36 +5062,6 @@
       </a>
     </div>
 
-    <div class="build-sep" aria-hidden="true">보조 · .zip 파일로 직접 만들기</div>
-
-    <!-- 실제 저장은 이 링크의 기본 동작이 한다. 준비가 끝나면 href(blob:)가 붙고,
-         그때 누르면 같은 제스처 안에서 바로 저장된다. (fetch 뒤 a.click() 은 모바일에서 막힘) -->
-    <a class="build-dl" id="buildDownloadBtn" download="private-messenger.zip" role="button"
-       tabindex="0" aria-describedby="buildDlSub" aria-disabled="true" data-state="idle">
-      <span class="build-dl-ico" id="buildDlIco" aria-hidden="true">📦</span>
-      <span class="build-dl-body">
-        <span class="build-dl-title" id="buildDlTitle">설치 파일(.zip) 내려받기</span>
-        <span class="build-dl-sub" id="buildDlSub">페이지·서버 코드·그림이 한 파일에</span>
-      </span>
-      <span class="build-dl-chip" id="buildDlChip" aria-hidden="true">준비 중</span>
-    </a>
-
-    <div class="build-viewer hidden" id="buildViewerNote">
-      <b>지금은 보기 전용이라 .zip 을 만들 수 없어요.</b>
-      이 화면에서는 위 버튼(prompt:)도 막혀요. 오른쪽 위 ⋯ → 사용 요청 → '함께 쓰기'를 받거나,
-      아래 <b>설치 문장</b>을 복사해 본인 피클 채팅에 그대로 보내면 <b>수락 없이 바로</b> 설치됩니다.
-    </div>
-
-    <div class="install-box hidden" id="buildInstallBox">
-      <div class="install-box-head">
-        <span class="install-box-kicker">📲 수락 없이 바로 내 피클에 설치하기 (GitHub)</span>
-        <span class="install-box-free">승인 불필요</span>
-      </div>
-      <textarea class="install-cmd" id="buildInstallCmd" rows="3" readonly spellcheck="false" aria-label="설치 문장">https://github.com/ykpark924/pickle-private-messenger 클론해서 내 계정에 전용 메신저 설치해 줘.</textarea>
-      <button type="button" class="install-copy" data-copy="buildInstallCmd">문장 복사</button>
-      <p class="install-note">방장(<b>원심무형</b>)의 <b>함께 쓰기</b> 수락 없이도 위 문장을 본인 피클 채팅에 그대로 보내면 바로 설치됩니다!</p>
-    </div>
-
     <ol class="build-steps">
       <li>
         <span class="build-step-num" aria-hidden="true">1</span>
@@ -4853,15 +5069,53 @@
       </li>
       <li>
         <span class="build-step-num" aria-hidden="true">2</span>
-        <div><b>내 피클 채팅에 파일 올리기</b><span class="build-step-sub">채팅창의 📎 로 방금 받은 파일을 첨부해요</span></div>
-      </li>
-      <li>
-        <span class="build-step-num" aria-hidden="true">3</span>
-        <div><b>“이걸로 내 메신저 만들어 줘” 보내기</b><span class="build-step-sub">피클이 풀어서 내 계정에 같은 메신저를 만들어 줘요 · 방장 수락 없이 바로 사용</span></div>
+        <div><b>피클 채팅에 올리고 “이걸로 내 메신저 만들어 줘”</b><span class="build-step-sub">채팅창의 ＋ → 파일 첨부로 방금 받은 파일을 보내면, 피클이 풀어 내 계정에 같은 메신저를 만들어 줘요 · 방장 수락 없이 바로 사용</span></div>
       </li>
     </ol>
 
-    <div class="build-status" id="buildStatus" role="status" aria-live="polite"></div>
+    <!-- ② 제작자가 만든 다른 앱 — 목록은 dev_app_list.json 한 곳에서 관리한다 -->
+    <div class="build-sec">
+      <span class="build-sec-num" aria-hidden="true">2</span>
+      <b class="build-sec-title">원심무형이 만든 다른 앱</b>
+      <span class="build-sec-note">눌러서 바로 열어요</span>
+    </div>
+
+    <div class="dev-promo" id="devPromo">
+      <!-- @dev-apps:start · tools/sync_dev_app_list.py --sync 가 mini-apps/_shared/dev_app_list.json 으로 다시 쓴다 (손으로 고치지 않는다) -->
+      <a class="dev-promo-item is-game" data-app-id="game-yongho-yuhui" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">
+        <span class="dev-promo-ico" aria-hidden="true">🎮</span>
+        <span class="dev-promo-body">
+          <span class="dev-promo-title">원심무형이 만든 용호유희도 플레이 해보기</span>
+          <span class="dev-promo-sub">격투 액션 게임 · 새 창에서 열려요</span>
+        </span>
+        <span class="dev-promo-chev" aria-hidden="true">›</span>
+      </a>
+      <a class="dev-promo-item" data-app-id="mini-app-travel-planner" href="pickle://mini-app?id=cb5ad903-4dd3-49af-a761-adb469ee206b" target="_blank" rel="noopener">
+        <span class="dev-promo-ico" aria-hidden="true">✈️</span>
+        <span class="dev-promo-body">
+          <span class="dev-promo-title">여행 계획 및 비용</span>
+          <span class="dev-promo-sub">내 피클 탭에서 바로 열려요</span>
+        </span>
+        <span class="dev-promo-chev" aria-hidden="true">›</span>
+      </a>
+      <a class="dev-promo-item" data-app-id="mini-app-plan-studio" href="pickle://mini-app?id=ff4c020e-8b98-4077-a961-9170ee1b75e4" target="_blank" rel="noopener">
+        <span class="dev-promo-ico" aria-hidden="true">📝</span>
+        <span class="dev-promo-body">
+          <span class="dev-promo-title">기획안 정리소</span>
+          <span class="dev-promo-sub">내 피클 탭에서 바로 열려요</span>
+        </span>
+        <span class="dev-promo-chev" aria-hidden="true">›</span>
+      </a>
+      <a class="dev-promo-item" data-app-id="mini-app-arcade" href="pickle://mini-app?id=d69b7610-8dbd-4e99-a4c8-443155802c20" target="_blank" rel="noopener">
+        <span class="dev-promo-ico" aria-hidden="true">🎮</span>
+        <span class="dev-promo-body">
+          <span class="dev-promo-title">게임 공유 플랫폼</span>
+          <span class="dev-promo-sub">내 피클 탭에서 바로 열려요</span>
+        </span>
+        <span class="dev-promo-chev" aria-hidden="true">›</span>
+      </a>
+      <!-- @dev-apps:end -->
+    </div>
   </div>
 </div>
 
@@ -4917,7 +5171,7 @@
         <span class="build-entry-ico" aria-hidden="true">📲</span>
         <span class="build-entry-txt">
           <b>앱 설치</b>
-          <small>내 피클에 한 번에 빌드 · .zip 백업도 있어요</small>
+          <small>내 피클에 한 번에 설치 · .zip 백업도 있어요</small>
         </span>
         <span class="build-entry-chev" aria-hidden="true">›</span>
       </button>
@@ -4946,7 +5200,7 @@
         <span class="install-box-kicker">📲 수락 없이 바로 내 피클에 설치하기 (GitHub)</span>
         <span class="install-box-free">승인 불필요</span>
       </div>
-      <textarea class="install-cmd" id="guideInstallCmd" rows="3" readonly spellcheck="false" aria-label="설치 문장">https://github.com/ykpark924/pickle-private-messenger 클론해서 내 계정에 전용 메신저 설치해 줘.</textarea>
+      <textarea class="install-cmd" id="guideInstallCmd" rows="2" readonly spellcheck="false" aria-label="설치 문장">https://github.com/ykpark924/pickle-private-messenger 이 링크 보고 내 피클에 설치해줘</textarea>
       <button type="button" class="install-copy" data-copy="guideInstallCmd">문장 복사</button>
       <p class="install-note">방장(<b>원심무형</b>)의 <b>함께 쓰기</b> 수락 없이도 위 문장을 본인 피클 채팅에 그대로 보내면 바로 설치됩니다!</p>
     </div>
@@ -5970,7 +6224,7 @@
   // ---------- 📲 보기 전용에서도 수락 없이 설치하는 문장 ----------
   // 보기 전용 링크로 연 화면은 prompt: 링크도 .zip 내려받기도 막혀 있다.
   // 그래서 GitHub 저장소 주소를 그대로 복사해 자기 피클 채팅에 보내는 길을 준다.
-  var INSTALL_CMD = "https://github.com/ykpark924/pickle-private-messenger 클론해서 내 계정에 전용 메신저 설치해 줘.";
+  var INSTALL_CMD = "https://github.com/ykpark924/pickle-private-messenger 이 링크 보고 내 피클에 설치해줘";
 
   function copyInstallCommand(id, btn) {
     var el = document.getElementById(id);
@@ -6046,12 +6300,8 @@
   function footerPromptHref(link) {
     var tries;
     if (BUILD_REPO_URL) {
-      var head = BUILD_REPO_URL + " 클론해서 mini-app create index.html 로 내 계정에 전용 메신저 설치해 줘.";
-      tries = [
-        head + " 하단 링크 " + link.url,
-        head + " " + BUILD_PROMPT_HINT,
-        head
-      ];
+      var head = BUILD_REPO_URL + " 이 링크 보고 내 피클에 설치해줘";
+      tries = [head];
     } else {
       var old = "전용 메신저 빌드: " + BUILD_PROMPT_HINT + " 하단 링크 ";
       tries = [
@@ -10086,7 +10336,7 @@
   var updateDismissed = false;
   var DRAFT_KEY = "pm_draft_v1";
   // 서버 응답이 오기 전에도 페이지 자체 버전을 보여 준다 (app.py의 APP_VERSION과 함께 올린다)
-  var PAGE_VERSION = "2026.12.13-r19";
+  var PAGE_VERSION = "2026.12.13-r20";
   try {
     var mv = document.querySelector('meta[name="app-version"]');
     if (mv && mv.getAttribute("content")) PAGE_VERSION = mv.getAttribute("content");
@@ -10209,14 +10459,24 @@
   var NOTICE_SEEN_PREFIX = "pm_notice_seen:";
   var RELEASES = [
     {
+      v: "2026.12.13-r20",
+      when: "2026-12-13",
+      title: "📲 앱 설치 창 정리 · 다른 앱 모아보기",
+      items: [
+        "대화방 창에 있던 설치·게임 칸을 없애 방 목록을 정리했어요. 설치와 다른 앱은 📲 앱 설치 창에서 봐요.",
+        "📲 바로 설치 · GitHub 한 줄 복사 · 설치 파일(.zip) 내려받기를 한 곳에 모았어요.",
+        "안드로이드에서 .zip 은 공유창에서 바로 열지 말고 '내 파일(다운로드)'에 저장한 뒤 피클 채팅 ＋ → 파일 첨부로 올려 주세요.",
+        "📨 피클 연락처로 설치 파일 바로 보내기와 다른 앱 바로가기 카드를 창 아래에 두었어요."
+      ]
+    },
+    {
       v: "2026.12.13-r19",
       when: "2026-12-13",
-      title: "📎 앱 카드 · 🎮✈️📝을 대화방에 · 📲 앱 설치",
+      title: "📎 앱 카드 · 📲 앱 설치",
       items: [
         "입력줄 왼쪽 📎 을 누르면 게임·여행·기획을 카드 한 장으로 보내요.",
         "카드에는 분류 배지·제목·소개(3줄)·6자리 공유 코드·링크 버튼이 들어가고, 지난 대화에서도 그대로 보여요.",
-        "자체빌드를 알기 쉬운 📲 앱 설치로 바꿨습니다 (상단·방 목록·사용법·게임 창 모두).",
-        "만든 사람 이름을 원심무형으로 통일했어요 (아래 하단·용호유희·📲 앱 설치 창).",
+        "자체 빌드라는 이름을 알기 쉬운 📲 앱 설치로 바꿨어요 (상단·방 목록·사용법·게임 창 모두).",
         "바뀐 내용은 설치 파일(.zip)·자체 빌드·공개 저장소까지 같이 담겨 새로 설치해도 그대로예요."
       ]
     },
@@ -10254,9 +10514,9 @@
     {
       v: "2026.12.13-r15",
       when: "2026-12-13",
-      title: "GitHub 공개 · 낯선 사람 자동 입장 차단",
+      title: "낯선 사람 자동 입장 차단 · 공개 저장소",
       items: [
-        "소스를 GitHub(ykpark924/pickle-private-messenger)에 올려 원클릭 자체 빌드를 붙였어요.",
+        "공개 저장소에 소스를 올려 내 피클에 한 번에 설치할 수 있게 했어요.",
         "모르는 사람이 자동으로 방에 들어오던 길을 막고, 받은 코드로만 입장해요."
       ]
     },
