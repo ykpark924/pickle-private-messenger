@@ -137,10 +137,8 @@ DEFAULT_PROPS = [
 
 HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
 
-
 def now_ms():
     return int(time.time() * 1000)
-
 
 def clamp01(v):
     if v < 0.0:
@@ -149,10 +147,8 @@ def clamp01(v):
         return 1.0
     return v
 
-
 def default_props_json():
     return json.dumps(DEFAULT_PROPS, separators=(",", ":"), ensure_ascii=False)
-
 
 def clean_card(raw):
     """앱 카드 한 장을 저장해도 되는 모양으로 다듬는다. 쓸 수 없으면 None.
@@ -191,7 +187,6 @@ def clean_card(raw):
         card["summary"] = card["summary"][:80]
     return card
 
-
 def card_presets():
     """📎 카드 시트의 빠른 선택 목록. 주소는 공용 목록(dev_app_list)을 먼저 본다."""
     by_id = {}
@@ -219,7 +214,6 @@ def card_presets():
         out[cat] = rows
     return out
 
-
 def ensure_column(conn, table, column, decl):
     cols = [r["name"] for r in conn.execute("PRAGMA table_info(%s)" % table).fetchall()]
     if column in cols:
@@ -228,7 +222,6 @@ def ensure_column(conn, table, column, decl):
         conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, column, decl))
     except sqlite3.OperationalError:
         pass
-
 
 def get_db():
     os.makedirs(DATA_DIR, exist_ok=True)
@@ -432,7 +425,6 @@ def get_db():
     conn.commit()
     return conn
 
-
 def get_caller():
     """요청한 사람과 역할.
 
@@ -451,7 +443,6 @@ def get_caller():
             return "local-owner", "owner"
         return "", "viewer"
     return user_id, role
-
 
 # --- 함께 쓰는 사람 수 (방장만 본다) -----------------------------------------
 def record_visitor(conn, user_id, role, name=""):
@@ -476,7 +467,6 @@ def record_visitor(conn, user_id, role, name=""):
     except sqlite3.OperationalError:
         pass
 
-
 def owner_stats(conn):
     """방장 화면에만 내려 줄 사용자 수. total_users = 본인 포함, member_users = 본인 외."""
     rows = conn.execute("SELECT user_id, role FROM app_visitors").fetchall()
@@ -487,7 +477,6 @@ def owner_stats(conn):
             continue
         members += 1
     return {"total_users": len(rows), "member_users": members}
-
 
 def seed_app_visitors(conn):
     """처음 한 번: 이미 이 앱을 쓰던 사람(방 참여자·이름표)을 사용자 수에 채워 둔다.
@@ -548,7 +537,6 @@ def seed_app_visitors(conn):
     except sqlite3.OperationalError:
         pass
 
-
 @app.before_request
 def _touch_app_visitor():
     """이 앱을 여는 정상 호출마다 그 사람을 사용자 수에 남긴다 (익명은 빠진다)."""
@@ -566,7 +554,6 @@ def _touch_app_visitor():
     except Exception:  # noqa: BLE001  (사용자 수 기록 때문에 요청을 막지 않는다)
         pass
     return None
-
 
 # --- 아바타(표준 12x12 픽셀 그리드) 검증 -----------------------------------
 def normalize_avatar(raw):
@@ -625,7 +612,6 @@ def normalize_avatar(raw):
         ensure_ascii=False,
     )
 
-
 def normalize_props(raw):
     if not isinstance(raw, list):
         raise ValueError("소품 목록이 올바르지 않습니다.")
@@ -660,7 +646,6 @@ def normalize_props(raw):
         )
     return json.dumps(out, separators=(",", ":"), ensure_ascii=False)
 
-
 def ensure_space(conn, space_key, now):
     row = conn.execute(
         "SELECT room_id, theme_id, room_title, notice, props_json, updated_at FROM room_spaces WHERE room_id = ?",
@@ -680,7 +665,6 @@ def ensure_space(conn, space_key, now):
         "SELECT room_id, theme_id, room_title, notice, props_json, updated_at FROM room_spaces WHERE room_id = ?",
         (space_key,),
     ).fetchone()
-
 
 def space_payload(row):
     props = []
@@ -703,7 +687,6 @@ def space_payload(row):
         "updated_at": (int(row["updated_at"]) if row is not None else 0),
     }
 
-
 def remember_owner(conn, user_id, name):
     conn.execute(
         "INSERT INTO app_meta (k, v) VALUES ('owner_user', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
@@ -715,11 +698,9 @@ def remember_owner(conn, user_id, name):
             (name,),
         )
 
-
 def meta_value(conn, key):
     row = conn.execute("SELECT v FROM app_meta WHERE k = ?", (key,)).fetchone()
     return (row["v"] if row else "") or ""
-
 
 # --- 하단 고정 링크 값 -------------------------------------------------------
 def clean_footer_link(raw_label, raw_url):
@@ -740,7 +721,6 @@ def clean_footer_link(raw_label, raw_url):
         raise ValueError("링크 주소는 https:// 로 시작하는 주소여야 해요.")
     return {"label": label, "url": url}
 
-
 def footer_link_from_meta(conn):
     """지금 설정된 하단 링크. 저장한 값이 없거나 깨졌으면 기본값을 돌려준다."""
     raw = meta_value(conn, FOOTER_META_KEY)
@@ -752,7 +732,6 @@ def footer_link_from_meta(conn):
             pass
     return dict(DEFAULT_FOOTER_LINK)
 
-
 def footer_link_for_request():
     """이 요청에 보여 줄 하단 링크 (api/load · api/state 공통)."""
     conn = get_db()
@@ -760,7 +739,6 @@ def footer_link_for_request():
         return footer_link_from_meta(conn)
     finally:
         conn.close()
-
 
 # --- 읽음 상태 ---------------------------------------------------------------
 def room_participants(conn, row, owner_id):
@@ -778,7 +756,6 @@ def room_participants(conn, row, owner_id):
         if uid and uid not in out:
             out.append(uid)
     return out
-
 
 def seed_room_reads(conn, owner_fallback=""):
     """처음 한 번: 지금 있는 방들의 대화를 이미 읽은 것으로 맞춰 둔다.
@@ -821,7 +798,6 @@ def seed_room_reads(conn, owner_fallback=""):
         )
     conn.commit()
 
-
 def read_cursor(conn, user_id, room_id):
     """이 사람이 이 방에서 마지막으로 읽은 메시지 id. 없으면 0(전부 안 읽음)."""
     row = conn.execute(
@@ -829,7 +805,6 @@ def read_cursor(conn, user_id, room_id):
         (user_id, room_id),
     ).fetchone()
     return int(row["last_read_msg_id"] or 0) if row is not None else 0
-
 
 def unread_count(conn, room_id, user_id, cursor=None):
     """내가 아직 안 읽은, 상대가 보낸 말의 수."""
@@ -844,7 +819,6 @@ def unread_count(conn, room_id, user_id, cursor=None):
         (room_id, int(cursor or 0), user_id),
     ).fetchone()
     return int(row["c"] or 0) if row is not None else 0
-
 
 def store_read(conn, user_id, room_id, msg_id, now):
     """읽음 위치는 뒤로 가지 않는다: 지금 값과 새 값 중 큰 쪽으로 저장."""
@@ -861,14 +835,12 @@ def store_read(conn, user_id, room_id, msg_id, now):
     )
     return read_cursor(conn, user_id, room_id)
 
-
 # --- 방 종류·권한 -----------------------------------------------------------
 # 기존 방: host_user_id == ''  (예전처럼 방 주인(owner) ↔ room_id(초대받은 사람) 1:1)
 # 새 방  : host_user_id != ''  (누구나 만든 방, 6자리 코드로 한 사람이 입장)
 ROOM_COLS = (
     "room_id, label, created_at, updated_at, host_user_id, guest_user_id, invite_code, max_members"
 )
-
 
 def room_row(conn, room_id):
     if not room_id:
@@ -877,10 +849,8 @@ def room_row(conn, room_id):
         "SELECT " + ROOM_COLS + " FROM rooms WHERE room_id = ?", (room_id,)
     ).fetchone()
 
-
 def is_new_room(row):
     return bool(row is not None and (row["host_user_id"] or ""))
-
 
 def room_max_members(row):
     """이 방의 정원. 기존 방·1:1 방은 2, 단체방은 최대 8."""
@@ -896,10 +866,8 @@ def room_max_members(row):
         return 2
     return GROUP_MAX if value > 2 else 2
 
-
 def is_group_room(row):
     return room_max_members(row) > 2
-
 
 def group_member_rows(conn, room_id):
     return conn.execute(
@@ -908,10 +876,8 @@ def group_member_rows(conn, room_id):
         (room_id,),
     ).fetchall()
 
-
 def group_member_ids(conn, room_id):
     return [r["user_id"] for r in group_member_rows(conn, room_id)]
-
 
 def is_group_member(conn, room_id, user_id):
     if not user_id:
@@ -921,7 +887,6 @@ def is_group_member(conn, room_id, user_id):
         (room_id, user_id),
     ).fetchone()
     return row is not None
-
 
 def member_count(conn, row):
     """지금 이 방에 있는 사람 수 (방장 포함)."""
@@ -938,11 +903,9 @@ def member_count(conn, row):
         return 1 + (1 if (row["guest_user_id"] or "") else 0)
     return 2 if meta_value(conn, "owner_user") else 1
 
-
 def legacy_owner_id(conn):
     """방장 신원이 rooms 에 비어 있던 예전 방들의 방장 user_id (app_meta.owner_user)."""
     return meta_value(conn, "owner_user")
-
 
 def is_legacy_owner(conn, caller_id, caller_role):
     """예전 방(host_user_id 가 빈 방)의 방장인가.
@@ -956,7 +919,6 @@ def is_legacy_owner(conn, caller_id, caller_role):
     if owner_id:
         return caller_id == owner_id
     return caller_role == "owner"
-
 
 def can_access_room(conn, row, caller_id, caller_role):
     """이 사람이 그 방에 들어갈 수 있는가. 남의 방은 절대 열리지 않는다."""
@@ -974,13 +936,11 @@ def can_access_room(conn, row, caller_id, caller_role):
         return True
     return is_legacy_owner(conn, caller_id, caller_role)
 
-
 def space_key_for(row):
     """새 방은 방장의 개인 공간 위에서 대화한다. 기존 방은 방마다 공간 그대로."""
     if is_new_room(row):
         return "space:" + (row["host_user_id"] or "")
     return row["room_id"]
-
 
 def pref_of(conn, user_id):
     if not user_id:
@@ -988,7 +948,6 @@ def pref_of(conn, user_id):
     return conn.execute(
         "SELECT display_name, avatar_data FROM user_prefs WHERE user_id = ?", (user_id,)
     ).fetchone()
-
 
 def person_pairs(conn, row, caller_id, caller_role):
     """(역할키, user_id) 두 사람. 새 방은 host/guest, 기존 방은 member/owner."""
@@ -998,7 +957,6 @@ def person_pairs(conn, row, caller_id, caller_role):
     if is_legacy_owner(conn, caller_id, caller_role):
         return [("member", row["room_id"]), ("owner", caller_id)]
     return [("member", caller_id), ("owner", legacy_owner_id(conn))]
-
 
 def group_people(conn, row, caller_id):
     """단체방 사람 전원의 이름/아바타/위치. 자리를 아직 옮기지 않은 사람은 분산 자리에 선다."""
@@ -1040,7 +998,6 @@ def group_people(conn, row, caller_id):
             }
         )
     return people
-
 
 def room_people(conn, row, caller_id, caller_role):
     """방 안의 두 사람의 이름/아바타/위치. is_me로 내 캐릭터를 구분한다."""
@@ -1087,11 +1044,9 @@ def room_people(conn, row, caller_id, caller_role):
         )
     return people
 
-
 def room_exists(conn, room_id):
     row = conn.execute("SELECT room_id FROM rooms WHERE room_id = ?", (room_id,)).fetchone()
     return row is not None
-
 
 # 아바타를 한 번도 움직이지 않았을 때의 기본 자리 (index.html과 같은 값)
 DEFAULT_SPOTS = {
@@ -1100,7 +1055,6 @@ DEFAULT_SPOTS = {
     "guest": (0.64, 0.88),
     "host": (0.36, 0.84),
 }
-
 
 def snapshot_positions(conn, row, caller_id, caller_role):
     """메시지를 보낸 시점의 사람들 위치를 저장할 형태로 만든다.
@@ -1138,7 +1092,6 @@ def snapshot_positions(conn, row, caller_id, caller_role):
             out[key] = {"x": dx, "y": dy}
     return out
 
-
 def message_payload(row):
     """메시지 한 건을 응답 형태로 바꾼다. positions_json은 positions 객체가 된다."""
     item = dict(row)
@@ -1170,7 +1123,6 @@ def message_payload(row):
     item["msg_type"] = "app_card" if card else "text"
     item.pop("sender_id", None)
     return item
-
 
 def room_members_payload(conn, row, caller_id):
     """단체방 구성원 목록 (방 목록·화면이 사람들을 그릴 때 쓴다)."""
@@ -1211,7 +1163,6 @@ def room_members_payload(conn, row, caller_id):
             }
         )
     return out
-
 
 def room_item(conn, row, caller_id, caller_role, my_avatar):
     """방 목록 한 줄. 내가 상대를 알아보기 좋게 상대 이름·아바타를 붙인다."""
@@ -1276,7 +1227,6 @@ def room_item(conn, row, caller_id, caller_role, my_avatar):
         "members": room_members_payload(conn, row, caller_id) if group else [],
     }
 
-
 def archived_item(conn, row, archive, user_id):
     """나간 방 한 줄 — 떠난 순간까지의 대화만 담는다(읽기 전용)."""
     room_id = row["room_id"]
@@ -1311,7 +1261,6 @@ def archived_item(conn, row, archive, user_id):
         "left_at": int(archive["left_at"] or 0),
     }
 
-
 def resolve_room(conn, body_room_id, caller_id, caller_role):
     """요청이 가리키는 방을 권한 안에서 찾는다. 없거나 남의 방이면 None."""
     room_id = (body_room_id or "").strip()
@@ -1322,7 +1271,6 @@ def resolve_room(conn, body_room_id, caller_id, caller_role):
         row = room_row(conn, caller_id)
         return row if row is not None else None
     return None
-
 
 def new_invite_code(conn):
     for _ in range(40):
@@ -1336,7 +1284,6 @@ def new_invite_code(conn):
             return code
     # 극히 드문 경우: uuid 조각으로 대신한다
     return uuid.uuid4().hex[:INVITE_LEN].upper()
-
 
 def free_group_spot(conn, room_id):
     """단체방에서 아직 아무도 서 있지 않은 분산 자리. 다 찼으면 가장 먼 자리를 준다."""
@@ -1358,7 +1305,6 @@ def free_group_spot(conn, room_id):
             best = spot
     return best or GROUP_SPOTS[0]
 
-
 def archive_of(conn, room_id, user_id):
     """이 사람이 그 방에서 나간 기록(추억 보관함). 없으면 None."""
     if not room_id or not user_id:
@@ -1368,7 +1314,6 @@ def archive_of(conn, room_id, user_id):
         "WHERE room_id = ? AND user_id = ?",
         (room_id, user_id),
     ).fetchone()
-
 
 def archive_room(conn, row, user_id, now):
     """나가기 직전 상태를 보관한다. left_at_msg_id = 지금까지의 마지막 메시지 id."""
@@ -1388,7 +1333,6 @@ def archive_room(conn, row, user_id, now):
         (room_id, user_id, int(last or 0), now, (row["label"] or "").strip()[:24]),
     )
     return int(last or 0)
-
 
 def leave_note(conn, row, user_id, now):
     """나간 사람의 마지막 인사(발자국)를 방에 남긴다.
@@ -1422,7 +1366,6 @@ def leave_note(conn, row, user_id, now):
             json.dumps(spots, separators=(",", ":"), ensure_ascii=False),
         ),
     )
-
 
 def departed_people(conn, row, caller_id, with_caller=False):
     """이 방에 말은 남겼지만 지금은 없는 사람(먼저 떠난 사람)들.
@@ -1493,7 +1436,6 @@ def departed_people(conn, row, caller_id, with_caller=False):
         )
     return out
 
-
 @app.get("/api/load")
 def load():
     """가벼운 확인용. 여기에도 하단 링크를 담아 밖에서 지금 값을 엿볼 수 있게 한다."""
@@ -1508,7 +1450,6 @@ def load():
         dev_apps=DEV_APPS,
         is_owner=(role == "owner"),
     )
-
 
 # --- 자체 빌드 패키지 -------------------------------------------------------
 # 이 미니앱의 소스(index.html · app.py · assets/)를 zip 한 개로 담아 준다.
@@ -1539,7 +1480,6 @@ try:  # 배포본에 담아 둔 페이지·그림 사본 (없으면 실행 폴�
 except Exception:  # noqa: BLE001
     bundle_source = None
 
-
 def bundle_allowed(rel_path):
     """상자에 넣어도 되는 파일인가. (숨김·DB·캐시·시험 폴더 제외)"""
     for part in rel_path.replace("\\", "/").split("/"):
@@ -1548,7 +1488,6 @@ def bundle_allowed(rel_path):
         if part in BUNDLE_SKIP_DIRS:
             return False
     return not rel_path.lower().endswith(BUNDLE_SKIP_EXT)
-
 
 def bundle_files_from_disk(root):
     """실행 폴더에 있는 원본들. (이름 → 절대 경로)"""
@@ -1569,7 +1508,6 @@ def bundle_files_from_disk(root):
                 out.append((rel, str(path)))
     return out
 
-
 def bundle_bytes_from_source():
     """bundle_source.py 에 담아 둔 사본. (이름 → 바이트)"""
     out = {}
@@ -1584,7 +1522,6 @@ def bundle_bytes_from_source():
             continue
     return out
 
-
 # --- 자체 빌드 상자에 하단 링크 굽기 -----------------------------------------
 # 상자 안 페이지·서버 코드의 기본값을 지금 설정값으로 바꾸면, 그 .zip 으로 새로 만든
 # 사본도 첫 화면부터 같은 하단 링크를 보여 준다. (사본의 주인이 나중에 또 바꿀 수 있다)
@@ -1597,11 +1534,9 @@ PAGE_FOOTER_HTML_START = "<!-- @footer-link:start -->"
 PAGE_FOOTER_HTML_END = "<!-- @footer-link:end -->"
 APP_FOOTER_MARK = "# @footer-link"
 
-
 def html_escape_text(text):
     return (str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
             .replace('"', "&quot;").replace("'", "&#39;"))
-
 
 def bake_footer_app(data, link):
     """상자 속 app.py 의 기본값 줄을 지금 설정값으로 바꾼다."""
@@ -1611,7 +1546,6 @@ def bake_footer_app(data, link):
             % (json.dumps(link, ensure_ascii=False), APP_FOOTER_MARK)).encode("utf-8")
     out, hits = re.subn(rb"(?m)^DEFAULT_FOOTER_LINK = .*?  # @footer-link\s*$", lambda m: line, data)
     return out if hits else data
-
 
 def bake_footer_page(data, link):
     """상자 속 index.html 의 기본값(마크업·스크립트)을 지금 설정값으로 바꾼다."""
@@ -1633,7 +1567,6 @@ def bake_footer_page(data, link):
                          lambda m: m.group(1) + js_line, out)
     return out if hits2 else data
 
-
 def bake_footer_file(name, data, link):
     if name == BUNDLE_PAGE:
         return bake_footer_page(data, link)
@@ -1641,13 +1574,11 @@ def bake_footer_file(name, data, link):
         return bake_footer_app(data, link)
     return data
 
-
 def bundle_zip_info(name):
     """같은 원본이면 같은 바이트가 나오도록 시각을 고정한다."""
     info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
     info.compress_type = zipfile.ZIP_DEFLATED
     return info
-
 
 @app.get("/api/bundle")
 def bundle():
@@ -1684,7 +1615,6 @@ def bundle():
             "Cache-Control": "no-store",
         },
     )
-
 
 @app.get("/api/new_messages")
 def new_messages():
@@ -1736,7 +1666,6 @@ def new_messages():
         return jsonify(ok=True, latest_id=latest_id, messages=msgs)
     finally:
         conn.close()
-
 
 @app.post("/api/profile")
 def save_profile():
@@ -1794,7 +1723,6 @@ def save_profile():
         return jsonify(ok=True, my_name=final_name, my_avatar=final_avatar)
     finally:
         conn.close()
-
 
 @app.get("/api/state")
 def state():
@@ -1940,7 +1868,6 @@ def state():
     finally:
         conn.close()
 
-
 @app.post("/api/footer-link")
 def footer_link_save():
     """메인 화면 맨 아래 고정 링크를 바꾼다. 만든 사람(owner)만 저장할 수 있다."""
@@ -1966,7 +1893,6 @@ def footer_link_save():
     finally:
         conn.close()
     return jsonify(ok=True, footer_link=link, app_version=APP_VERSION)
-
 
 @app.post("/api/read")
 def mark_read():
@@ -2012,7 +1938,6 @@ def mark_read():
         )
     finally:
         conn.close()
-
 
 @app.post("/api/rooms/create")
 def rooms_create():
@@ -2067,7 +1992,6 @@ def rooms_create():
         )
     finally:
         conn.close()
-
 
 @app.post("/api/rooms/join")
 def rooms_join():
@@ -2180,7 +2104,6 @@ def rooms_join():
     finally:
         conn.close()
 
-
 @app.post("/api/rooms/reissue")
 def rooms_reissue():
     """방장이 새 초대 코드를 발급한다 (나간 사람과 다시 연결하는 유일한 길).
@@ -2230,7 +2153,6 @@ def rooms_reissue():
         )
     finally:
         conn.close()
-
 
 @app.post("/api/rooms/delete")
 def rooms_delete():
@@ -2331,7 +2253,6 @@ def rooms_delete():
     finally:
         conn.close()
 
-
 @app.post("/api/rooms/forget")
 def rooms_forget():
     """나간 방을 내 목록에서 치운다 (추억 보관함만 지운다 — 방과 다른 사람 기록은 그대로)."""
@@ -2352,7 +2273,6 @@ def rooms_forget():
         return jsonify(ok=True, removed="archive", room_id=room_id, now=now_ms())
     finally:
         conn.close()
-
 
 @app.post("/api/room/move")
 def room_move():
@@ -2391,7 +2311,6 @@ def room_move():
         return jsonify(ok=True, room_id=room_id, x=x, y=y, updated_at=now)
     finally:
         conn.close()
-
 
 @app.post("/api/room/space")
 def room_space():
@@ -2451,7 +2370,6 @@ def room_space():
         return jsonify(ok=True, room_id=room_id, space=space_payload(space_row))
     finally:
         conn.close()
-
 
 @app.post("/api/send")
 def send():
