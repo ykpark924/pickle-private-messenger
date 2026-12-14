@@ -1522,6 +1522,71 @@ def bundle_bytes_from_source():
             continue
     return out
 
+# --- 사본에서 다시 나눠 주기 --------------------------------------------------
+# 이 .zip 으로 새로 만든 사본의 실행 폴더에는 .py 만 있고 페이지·그림은 없다. 그런데
+# 이 앱은 페이지(약 300KB)와 그림(약 44KB)이 커서 그것들의 사본(bundle_source.py)을
+# 상자에 함께 넣으면 192KB 한도를 넘는다. 그래서 상자에 페이지가 없으면 공개 저장소의
+# 최신 배포본을 받아 상자를 만든다. 사본이 나눠 주는 것은 자기 버전이 아니라 최신
+# 배포본이며, 받은 사람은 늘 지금 버전을 설치하게 된다.
+UPSTREAM_REPO = "ykpark924/pickle-private-messenger"
+UPSTREAM_TTL = 3600  # 받아 둔 소스를 다시 쓰는 시간(초)
+UPSTREAM_NAMES = (BUNDLE_PAGE, "app.py", "dev_app_list.py", "README.md")
+
+def bundle_upstream_archive():
+    """공개 저장소의 최신 소스 압축 파일. 받은 것은 한 시간 동안 다시 쓴다."""
+    cache = os.path.join(str(DATA_DIR), "bundle_upstream.zip")
+    try:
+        if time.time() - os.path.getmtime(cache) < UPSTREAM_TTL:
+            with open(cache, "rb") as fh:
+                return fh.read()
+    except OSError:
+        pass
+    try:
+        import urllib.request
+        req = urllib.request.Request(
+            "https://codeload.github.com/%s/zip/refs/heads/main" % UPSTREAM_REPO,
+            headers={"User-Agent": "pickle-private-messenger"},
+        )
+        with urllib.request.urlopen(req, timeout=8) as res:  # noqa: S310
+            data = res.read()
+        try:
+            os.makedirs(str(DATA_DIR), exist_ok=True)
+            tmp = cache + ".tmp"
+            with open(tmp, "wb") as fh:
+                fh.write(data)
+            os.replace(tmp, cache)
+        except OSError:
+            pass
+        return data
+    except Exception:  # noqa: BLE001
+        try:  # 내려받기가 막혔으면 예전에 받아 둔 것이라도 쓴다
+            with open(cache, "rb") as fh:
+                return fh.read()
+        except OSError:
+            return b""
+
+def bundle_bytes_from_upstream():
+    """공개 저장소의 최신 배포본에서 상자에 담을 파일만 꺼낸다."""
+    out = {}
+    raw = bundle_upstream_archive()
+    if not raw:
+        return out
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            for info in zf.infolist():
+                if info.is_dir() or "/" not in info.filename:
+                    continue
+                rel = info.filename.split("/", 1)[1]
+                in_dir = any(rel.startswith(folder + "/") for folder in BUNDLE_DIRS)
+                if rel not in UPSTREAM_NAMES and not in_dir:
+                    continue
+                if not bundle_allowed(rel):
+                    continue
+                out[rel] = zf.read(info)
+    except Exception:  # noqa: BLE001
+        return {}
+    return out
+
 # --- 자체 빌드 상자에 하단 링크 굽기 -----------------------------------------
 # 상자 안 페이지·서버 코드의 기본값을 지금 설정값으로 바꾸면, 그 .zip 으로 새로 만든
 # 사본도 첫 화면부터 같은 하단 링크를 보여 준다. (사본의 주인이 나중에 또 바꿀 수 있다)
@@ -1589,24 +1654,35 @@ def bundle():
     """
     root = Path(__file__).resolve().parent
     link = footer_link_for_request()
-    buf = io.BytesIO()
+    files = []            # 담을 것 (이름, 바이트) — 담는 차례도 그대로 지킨다
     written = []
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-        for name, path in bundle_files_from_disk(root):
-            with open(path, "rb") as fh:
-                data = fh.read()
-            zf.writestr(bundle_zip_info(name), bake_footer_file(name, data, link),
-                        compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
-            written.append(name)
-        # 실행 폴더에 없는 것(페이지·그림)은 배포본에 담아 둔 사본으로 채운다
-        for name, data in sorted(bundle_bytes_from_source().items()):
-            if name in written:
-                continue
-            zf.writestr(bundle_zip_info(name), bake_footer_file(name, data, link),
-                        compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
-            written.append(name)
+    for name, path in bundle_files_from_disk(root):
+        with open(path, "rb") as fh:
+            files.append((name, fh.read()))
+        written.append(name)
+    # 실행 폴더에 없는 것(페이지·그림)은 배포본에 담아 둔 사본으로 채운다
+    for name, data in sorted(bundle_bytes_from_source().items()):
+        if name in written:
+            continue
+        files.append((name, data))
+        written.append(name)
+    # 사본이라 사본(bundle_source.py)까지 없으면 공개 저장소의 최신 배포본으로 채운다.
+    # 이때는 반쪽짜리 섞입을 만들지 않도록 상자 전체를 최신 배포본으로 맞춘다.
+    if BUNDLE_PAGE not in written:
+        up = bundle_bytes_from_upstream()
+        if up:
+            order = (BUNDLE_PAGE, "app.py", "dev_app_list.py", "README.md")
+            files = [(name, up[name]) for name in order if name in up]
+            files += [(name, data) for name, data in sorted(up.items())
+                      if name not in order]
+            written = [name for name, _ in files]
     if BUNDLE_PAGE not in written or "app.py" not in written:
         return jsonify(ok=False, error="설치 파일로 담을 원본을 찾지 못했어요."), 500
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for name, data in files:
+            zf.writestr(bundle_zip_info(name), bake_footer_file(name, data, link),
+                        compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
     return Response(
         buf.getvalue(),
         mimetype="application/zip",
