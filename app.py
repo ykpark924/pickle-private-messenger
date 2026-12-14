@@ -24,7 +24,7 @@ THEME_LABEL = "임시 테마 · 용쟁호투 5-4 감옥"
 THEME_IDS = (THEME_ID,)
 
 # 화면이 새 버전을 알아채는 데 쓰는 버전 문자열. 페이지를 고쳐 배포할 때마다 올린다.
-APP_VERSION = "2026.12.13-r20"
+APP_VERSION = "2026.12.14-r21"
 
 # --- 단체방 (최대 8명) ------------------------------------------------------
 # 1:1 방(max_members 2)은 예전 그대로 두고, 새 단체방만 8명까지 들어온다.
@@ -270,6 +270,19 @@ def get_db():
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_messages_room_id ON messages(room_id, id)"
     )
+    # --- 함께 쓰는 사람 수 (방장만 본다) ---------------------------------
+    # 정상 호출(owner·member)이 올 때마다 사람별로 한 줄씩 남긴다. 익명(viewer)은 넣지 않는다.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS app_visitors (
+            user_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL DEFAULT '',
+            role TEXT NOT NULL DEFAULT '',
+            first_seen REAL NOT NULL DEFAULT 0,
+            last_seen REAL NOT NULL DEFAULT 0
+        )
+        """
+    )
     # --- 미니룸(방 꾸미기) 저장 -------------------------------------------
     conn.execute(
         """
@@ -421,11 +434,138 @@ def get_db():
 
 
 def get_caller():
-    user_id = (request.headers.get("X-User") or "").strip() or "local-owner"
+    """요청한 사람과 역할.
+
+    신원은 앱이 페이지 fetch 에 붙여 주는 X-User / X-User-Role 두 헤더로만 정한다.
+    헤더가 없는 호출(보기 전용 링크, 앱 밖에서 부른 api/load 등)은 **신원 없는 viewer**다.
+    예전에는 헤더가 없으면 곧바로 방장(local-owner)으로 승격시켰는데, 그 길로
+    방장 신원이 비어 있던 예전 방의 대화가 그대로 열렸다. 이제 그 길은 닫혀 있다.
+    (로컬 시험에서만 MESSENGER_TEST_OWNER=1 을 켜면 예전처럼 방장으로 본다.)
+    """
+    user_id = (request.headers.get("X-User") or "").strip()
     role = (request.headers.get("X-User-Role") or "").strip().lower()
     if role not in ("owner", "member"):
-        role = "owner"
+        role = "viewer"
+    if not user_id:
+        if os.environ.get("MESSENGER_TEST_OWNER") == "1" and role == "owner":
+            return "local-owner", "owner"
+        return "", "viewer"
     return user_id, role
+
+
+# --- 함께 쓰는 사람 수 (방장만 본다) -----------------------------------------
+def record_visitor(conn, user_id, role, name=""):
+    """정상 호출(owner·member)을 사람별 한 줄로 남긴다. 익명(viewer)은 기록하지 않는다."""
+    user_id = (user_id or "").strip()
+    if not user_id or role not in ("owner", "member"):
+        return
+    now = time.time()
+    try:
+        conn.execute(
+            """
+            INSERT INTO app_visitors (user_id, name, role, first_seen, last_seen)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                last_seen = excluded.last_seen,
+                role = CASE WHEN app_visitors.role = 'owner' THEN 'owner' ELSE excluded.role END,
+                name = CASE WHEN excluded.name != '' THEN excluded.name ELSE app_visitors.name END
+            """,
+            (user_id, (name or "").strip()[:24], role, now, now),
+        )
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass
+
+
+def owner_stats(conn):
+    """방장 화면에만 내려 줄 사용자 수. total_users = 본인 포함, member_users = 본인 외."""
+    rows = conn.execute("SELECT user_id, role FROM app_visitors").fetchall()
+    owner_id = legacy_owner_id(conn)
+    members = 0
+    for r in rows:
+        if (r["role"] or "") == "owner" or (owner_id and r["user_id"] == owner_id):
+            continue
+        members += 1
+    return {"total_users": len(rows), "member_users": members}
+
+
+def seed_app_visitors(conn):
+    """처음 한 번: 이미 이 앱을 쓰던 사람(방 참여자·이름표)을 사용자 수에 채워 둔다.
+
+    app_visitors 는 이번 버전부터 쌓이므로, 그 전에 들어와 있던 사람을 더하지 않으면
+    방장 화면의 숫자가 1명으로 시작한다. 방장 신원을 아는 시점(owner 호출)에만 돌린다.
+    """
+    if meta_value(conn, "migr_app_visitors") == "1":
+        return
+    owner_id = legacy_owner_id(conn)
+    if not owner_id:
+        return
+    people = {}
+
+    def add(uid, name=""):
+        uid = (uid or "").strip()
+        if not uid or uid in ("local-owner", "anonymous"):
+            return
+        if name and not people.get(uid):
+            people[uid] = (name or "").strip()[:24]
+        else:
+            people.setdefault(uid, "")
+
+    for r in conn.execute("SELECT user_id, display_name FROM user_prefs").fetchall():
+        add(r["user_id"], r["display_name"] or "")
+    for r in conn.execute(
+        "SELECT room_id, host_user_id, guest_user_id FROM rooms"
+    ).fetchall():
+        host = r["host_user_id"] or ""
+        add(host)
+        add(r["guest_user_id"] or "")
+        # 예전 방은 room_id 가 곲 초대받은 사람의 user_id 다
+        if not host:
+            add(r["room_id"])
+    for r in conn.execute("SELECT user_id FROM room_members").fetchall():
+        add(r["user_id"])
+
+    now = time.time()
+    for uid, name in people.items():
+        role = "owner" if uid == owner_id else "member"
+        try:
+            conn.execute(
+                """
+                INSERT INTO app_visitors (user_id, name, role, first_seen, last_seen)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(user_id) DO NOTHING
+                """,
+                (uid, name, role, now, now),
+            )
+        except sqlite3.OperationalError:
+            pass
+    try:
+        conn.execute(
+            "INSERT INTO app_meta (k, v) VALUES ('migr_app_visitors', '1') "
+            "ON CONFLICT(k) DO UPDATE SET v = excluded.v"
+        )
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass
+
+
+@app.before_request
+def _touch_app_visitor():
+    """이 앱을 여는 정상 호출마다 그 사람을 사용자 수에 남긴다 (익명은 빠진다)."""
+    if not request.path.startswith("/api/"):
+        return None
+    user_id, role = get_caller()
+    if not user_id or role not in ("owner", "member"):
+        return None
+    try:
+        conn = get_db()
+        try:
+            record_visitor(conn, user_id, role)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001  (사용자 수 기록 때문에 요청을 막지 않는다)
+        pass
+    return None
 
 
 # --- 아바타(표준 12x12 픽셀 그리드) 검증 -----------------------------------
@@ -799,9 +939,28 @@ def member_count(conn, row):
     return 2 if meta_value(conn, "owner_user") else 1
 
 
+def legacy_owner_id(conn):
+    """방장 신원이 rooms 에 비어 있던 예전 방들의 방장 user_id (app_meta.owner_user)."""
+    return meta_value(conn, "owner_user")
+
+
+def is_legacy_owner(conn, caller_id, caller_role):
+    """예전 방(host_user_id 가 빈 방)의 방장인가.
+
+    방장 신원(owner_user)이 남아 있으면 그 user_id 만 방장이다. 신원이 아직 없을 때만
+    역할(owner)을 인정한다 — 헤더가 없는 호출은 get_caller 가 viewer 라 여기 닿지 않는다.
+    """
+    if not caller_id:
+        return False
+    owner_id = legacy_owner_id(conn)
+    if owner_id:
+        return caller_id == owner_id
+    return caller_role == "owner"
+
+
 def can_access_room(conn, row, caller_id, caller_role):
     """이 사람이 그 방에 들어갈 수 있는가. 남의 방은 절대 열리지 않는다."""
-    if row is None:
+    if row is None or not caller_id:
         return False
     if is_group_room(row):
         if caller_id == (row["host_user_id"] or ""):
@@ -810,9 +969,10 @@ def can_access_room(conn, row, caller_id, caller_role):
     host = row["host_user_id"] or ""
     if host:
         return caller_id == host or caller_id == (row["guest_user_id"] or "")
+    # 예전 방: 손님은 room_id 가 곧 그 사람 id, 방장은 owner_user 의 user_id
     if row["room_id"] == caller_id:
         return True
-    return caller_role == "owner"
+    return is_legacy_owner(conn, caller_id, caller_role)
 
 
 def space_key_for(row):
@@ -835,9 +995,9 @@ def person_pairs(conn, row, caller_id, caller_role):
     host = row["host_user_id"] or ""
     if host:
         return [("host", host), ("guest", row["guest_user_id"] or "")]
-    if caller_role == "member":
-        return [("member", caller_id), ("owner", meta_value(conn, "owner_user"))]
-    return [("member", row["room_id"]), ("owner", caller_id)]
+    if is_legacy_owner(conn, caller_id, caller_role):
+        return [("member", row["room_id"]), ("owner", caller_id)]
+    return [("member", caller_id), ("owner", legacy_owner_id(conn))]
 
 
 def group_people(conn, row, caller_id):
@@ -1088,11 +1248,11 @@ def room_item(conn, row, caller_id, caller_role, my_avatar):
         elif not label:
             label = DEFAULT_ROOM_LABEL
     else:
-        if caller_role == "member":
-            avatar_data = my_avatar or ""
-        else:
+        if is_legacy_owner(conn, caller_id, caller_role):
             peer = pref_of(conn, room_id)
             avatar_data = ((peer["avatar_data"] if peer else "") or "")
+        else:
+            avatar_data = my_avatar or ""
         if not label:
             label = "대화방"
 
@@ -1568,8 +1728,8 @@ def new_messages():
                     if m["sender_role"] == my_key:
                         continue
                 else:
-                    # 기존 방: 예전과 똑같이 상대(member)가 보낸 말만
-                    wanted = "member" if caller_role == "owner" else "owner"
+                    # 기존 방: 예전과 똑같이 상대가 보낸 말만 (방장 여부는 신원으로 판단)
+                    wanted = "member" if is_legacy_owner(conn, caller_id, caller_role) else "owner"
                     if m["sender_role"] != wanted:
                         continue
                 msgs.append(message_payload(m))
@@ -1659,6 +1819,13 @@ def state():
                     seed_room_reads(conn, user_id)
                 except sqlite3.OperationalError:
                     pass
+            # 이미 쓰던 사람을 사용자 수에 한 번만 더해 두고, 지금 열람자 이름을 새로 남긴다
+            try:
+                seed_app_visitors(conn)
+            except sqlite3.OperationalError:
+                pass
+        if user_id and role in ("owner", "member"):
+            record_visitor(conn, user_id, role, my_name)
 
         # 초대받은 사람(member)은 앱을 열었다는 이유만으로 방을 갖지 않는다.
         # (모르는 사람이 설치만 수락하고 방장에게 바로 말을 거는 일을 막는다)
@@ -1764,6 +1931,8 @@ def state():
             now=now,
             app_version=APP_VERSION,
             is_owner=(role == "owner"),
+            # 사용자 수는 방장에게만 나간다 (그 밖의 응답에는 이 열쇠 자체가 없다)
+            **({"owner_stats": owner_stats(conn)} if role == "owner" else {}),
             footer_link=footer_link_from_meta(conn),
             app_cards=card_presets(),
             dev_apps=DEV_APPS,

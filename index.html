@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="2026.12.13-r20">
+<meta name="app-version" content="2026.12.14-r21">
 <title>전용 메신저</title>
 <style>
   :root {
@@ -163,6 +163,27 @@
     gap: 4px;
     margin-left: auto;
     flex-shrink: 0;
+  }
+
+  /* 👥 사용자 수 — 방장에게만 보이는 배지 (다른 사람·보기 전용 화면에는 그리지 않는다) */
+  .users-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 5px 8px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .users-badge.hidden { display: none; }
+  @media (max-width: 430px) {
+    .users-badge { padding: 5px 6px; font-size: 9.5px; }
   }
 
   .btn-pill {
@@ -4442,6 +4463,7 @@
       <button type="button" class="btn-pill" id="decoBtn" title="꾸미기" aria-label="꾸미기">꾸미기</button>
       <button type="button" class="btn-pill" id="avatarBtn" aria-label="아바타">아바타</button>
       <button type="button" class="btn-pill" id="myNameBtn" title="내 이름 설정">이름</button>
+      <span class="users-badge hidden" id="usersBadge" title="이 메신저를 함께 쓰는 사람 수">👥 사용자 1명</span>
       <button type="button" class="update-badge hidden" id="updateBadge" title="새 업데이트가 있어요 — 눌러서 지금 업데이트">업데이트</button>
       <button type="button" class="btn-pill muted icon-only" id="refreshBtn" title="새로고침" aria-label="새로고침">↻</button>
     </div>
@@ -6542,6 +6564,37 @@
     applyFooterLink(cleanFooterLink(snap) || FOOTER_LINK_DEFAULT);
   })();
 
+  // ---------- 👥 사용자 수 (방장에게만) ----------
+  // api/state 가 is_owner 와 함께 owner_stats 를 줄 때만 배지를 그린다. 다른 사람·보기 전용
+  // 화면에서는 값이 오지 않고, DOM 도 hidden 으로 지워 둔다.
+  var usersBadge = $("usersBadge");
+  var ownerStats = null;
+
+  function renderUsersBadge(isOwner) {
+    if (!usersBadge) return;
+    if (!isOwner || viewerMode || !ownerStats) {
+      usersBadge.classList.add("hidden");
+      usersBadge.textContent = "";
+      usersBadge.title = "";
+      return;
+    }
+    var total = parseInt(ownerStats.total_users, 10) || 0;
+    var others = parseInt(ownerStats.member_users, 10) || 0;
+    if (total <= 0) {
+      usersBadge.classList.add("hidden");
+      return;
+    }
+    usersBadge.textContent = "👥 사용자 " + total + "명";
+    usersBadge.title = "이 메신저를 본인 포함 " + total + "명이 쓰고 있어요" +
+      (others > 0 ? " (나 말고 " + others + "명)" : "");
+    usersBadge.classList.remove("hidden");
+  }
+
+  function applyOwnerStats(raw, isOwner) {
+    ownerStats = (raw && typeof raw === "object") ? raw : null;
+    renderUsersBadge(isOwner === true);
+  }
+
   // 보기 전용에서 막히는 동작을 시도하면 안내를 다시 띄운다
   function viewerBlocked(message) {
     if (!viewerMode) return false;
@@ -6573,6 +6626,7 @@
     pendingNewCount = 0;
     renderUnreadUI();
     syncRoomGate();
+    renderUsersBadge(false);
   }
 
   function clearViewerMode() {
@@ -6586,6 +6640,7 @@
     syncSelfBuild();
     syncFooterEdit();
     syncRoomGate();
+    renderUsersBadge(myRole === "owner");
     preloadBundle();   // 보기가 풀렸으면 설치 파일을 미리 받아 둔다 (이미 준비됐으면 그냥 넘어간다)
   }
 
@@ -7641,22 +7696,42 @@
   var codeRoom = null;
   // 코드 시트에 지금 그려 둔 상태(코드|상대 입장 여부) — 5초 폴링마다 글을 다시 쓰지 않게 한다
   var codeSheetSig = "";
-  // 피클이 읽어 갈 초대 정보 (mini-app state get 으로 읽는다)
+  // 방금 만든 방 코드와 받는 사람 이름 — 이 기기의 이 탭에서만 잠깐 기억한다.
+  // 예전에는 공용 localStorage 에 남겨서 보기 전용 링크 HTML·함께 쓰는 사람에게 그대로 보였고,
+  // 살아 있는 6자리 코드가 그대로 새어 나갔다. 이제 sessionStorage(기기·탭 안)에만 둔다.
   var PENDING_CODE_KEY = "pending_invite_code";
   var PENDING_TARGET_KEY = "pending_invite_target";
+  // 예전 버전이 공용 저장소에 남긴 키 — 앱을 열 때 한 번 깨끗이 지운다.
+  var LEGACY_SHARED_KEYS = ["pending_invite_code", "pending_invite_target"];
+
+  function purgeLegacySharedKeys() {
+    try {
+      for (var i = 0; i < LEGACY_SHARED_KEYS.length; i++) {
+        localStorage.removeItem(LEGACY_SHARED_KEYS[i]);
+      }
+      var stale = [];
+      for (var j = 0; j < localStorage.length; j++) {
+        var k = localStorage.key(j);
+        if (k && k.indexOf("m:") === 0) stale.push(k);
+      }
+      for (var s = 0; s < stale.length; s++) localStorage.removeItem(stale[s]);
+    } catch (e) {}
+  }
+  purgeLegacySharedKeys();
 
   function savePendingInvite(code, target) {
     try {
-      if (code) localStorage.setItem(PENDING_CODE_KEY, code);
-      if (target) localStorage.setItem(PENDING_TARGET_KEY, target);
-      else localStorage.removeItem(PENDING_TARGET_KEY);
+      if (code) sessionStorage.setItem(PENDING_CODE_KEY, code);
+      else sessionStorage.removeItem(PENDING_CODE_KEY);
+      if (target) sessionStorage.setItem(PENDING_TARGET_KEY, target);
+      else sessionStorage.removeItem(PENDING_TARGET_KEY);
     } catch (e) {}
   }
 
   function pendingTargetFor(code) {
     try {
-      if (code && localStorage.getItem(PENDING_CODE_KEY) === code) {
-        return localStorage.getItem(PENDING_TARGET_KEY) || "";
+      if (code && sessionStorage.getItem(PENDING_CODE_KEY) === code) {
+        return sessionStorage.getItem(PENDING_TARGET_KEY) || "";
       }
     } catch (e) {}
     return "";
@@ -10402,7 +10477,7 @@
   var updateDismissed = false;
   var DRAFT_KEY = "pm_draft_v1";
   // 서버 응답이 오기 전에도 페이지 자체 버전을 보여 준다 (app.py의 APP_VERSION과 함께 올린다)
-  var PAGE_VERSION = "2026.12.13-r20";
+  var PAGE_VERSION = "2026.12.14-r21";
   try {
     var mv = document.querySelector('meta[name="app-version"]');
     if (mv && mv.getAttribute("content")) PAGE_VERSION = mv.getAttribute("content");
@@ -10524,6 +10599,16 @@
   // 쓰는 곳이라, 한 사람이 확인했다고 다른 사람의 새 소식까지 닫히면 안 된다.
   var NOTICE_SEEN_PREFIX = "pm_notice_seen:";
   var RELEASES = [
+    {
+      v: "2026.12.14-r21",
+      when: "2026-12-14",
+      title: "👥 사용자 수 · 보안 정리",
+      items: [
+        "방장 화면 위쪽에 👥 사용자 N명 배지가 생겼어요. 이 메신저를 함께 쓰는 사람 수를 방장만 볼 수 있어요.",
+        "초대 코드는 이 기기 안에서만 잠깐 기억하고 공용 저장값에 남기지 않아요 (보기 전용 링크·다른 사람에게 보이지 않음).",
+        "방장 확인 없이 열리던 예전 대화방의 빈틈을 막았어요."
+      ]
+    },
     {
       v: "2026.12.13-r20",
       when: "2026-12-13",
@@ -10869,6 +10954,7 @@
         clearViewerMode();
         noteVersion(data.app_version);
         myRole = data.role || "owner";
+        applyOwnerStats(data.owner_stats, data.is_owner === true);
         footerRoleKnown = true;
         if (data.footer_link) applyFooterLink(data.footer_link);
         if (data.app_cards) setCardPresets(data.app_cards);
