@@ -1677,7 +1677,7 @@ def bundle():
                       if name not in order]
             written = [name for name, _ in files]
     if BUNDLE_PAGE not in written or "app.py" not in written:
-        return jsonify(ok=False, error="설치 파일로 담을 원본을 찾지 못했어요."), 500
+        return jsonify(ok=False, error="설치 파일을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요."), 500
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for name, data in files:
