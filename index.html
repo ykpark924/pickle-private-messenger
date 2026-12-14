@@ -1735,12 +1735,52 @@
   .footbar {
     flex-shrink: 0;
     display: flex;
-    align-items: center;
-    gap: 6px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
     min-width: 0;
     padding: 5px 10px calc(5px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--border);
     background: var(--surface);
+  }
+  /* 만든 사람의 다른 앱 — 파일에 정적으로 박아 둔 <a> 만 실제로 열린다.
+     (목록은 tools/sync_dev_app_list.py 가 @footbar-apps 블록을 다시 쓴다) */
+  .foot-apps {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 1px;
+  }
+  .foot-apps::-webkit-scrollbar { display: none; }
+  .foot-app {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-height: 24px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-muted);
+    color: var(--text-muted);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .foot-app:active { opacity: 0.7; background: var(--gold-soft); }
+  .foot-app.is-game { color: var(--gold); }
+  .foot-app-ico { font-size: 11px; line-height: 1; }
+  .foot-row-main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
   }
   .foot-link {
     flex: 1;
@@ -4530,11 +4570,23 @@
     </form>
 
     <footer class="footbar" id="footbar">
-      <!-- @footer-link:start -->
-      <a class="foot-link" id="footLink" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener" title="🎮 원심무형이 만든 용호유희도 플레이 해보기">🎮 원심무형이 만든 용호유희도 플레이 해보기</a>
-      <!-- @footer-link:end -->
-      <span class="foot-credit" id="footCredit" title="만든 사람 · 원심무형">제작 · 원심무형</span>
-      <button type="button" class="foot-edit hidden" id="footEditBtn" aria-label="하단 링크 바꾸기" title="하단 링크 바꾸기">⚙️</button>
+      <!-- 만든 사람의 다른 앱 — 하단 바에서 바로 눌러 열거나 설치한다 -->
+      <div class="foot-apps" id="footApps" role="group" aria-label="만든 사람의 다른 앱">
+      <!-- @footbar-apps:start · tools/sync_dev_app_list.py --sync 가 mini-apps/_shared/dev_app_list.json 으로 다시 쓴다 (손으로 고치지 않는다) -->
+      <a class="foot-app is-game" data-app-id="game-yongho-yuhui" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener" title="용호유희 · 새 창에서 열려요"><span class="foot-app-ico" aria-hidden="true">🎮</span>용호유희</a>
+      <a class="foot-app" data-app-id="mini-app-messenger" href="prompt:https://github.com/ykpark924/pickle-private-messenger 이 링크 보고 내 피클에서 열거나 설치해줘" title="전용 메신저 · 내 피클에서 열거나 설치" data-self="1"><span class="foot-app-ico" aria-hidden="true">💬</span>전용 메신저</a>
+      <a class="foot-app" data-app-id="mini-app-travel-planner" href="prompt:https://github.com/ykpark924/pickle-travel-planner 이 링크 보고 내 피클에서 열거나 설치해줘" title="여행 계획 및 비용 · 내 피클에서 열거나 설치"><span class="foot-app-ico" aria-hidden="true">✈️</span>여행 계획 및 비용</a>
+      <a class="foot-app" data-app-id="mini-app-plan-studio" href="prompt:https://github.com/ykpark924/pickle-plan-studio 이 링크 보고 내 피클에서 열거나 설치해줘" title="기획안 정리소 · 내 피클에서 열거나 설치"><span class="foot-app-ico" aria-hidden="true">📝</span>기획안 정리소</a>
+      <a class="foot-app" data-app-id="mini-app-arcade" href="prompt:https://github.com/ykpark924/pickle-game-arcade 이 링크 보고 내 피클에서 열거나 설치해줘" title="게임 공유 플랫폼 · 내 피클에서 열거나 설치"><span class="foot-app-ico" aria-hidden="true">🎮</span>게임 공유 플랫폼</a>
+      <!-- @footbar-apps:end -->
+      </div>
+      <div class="foot-row-main">
+        <!-- @footer-link:start -->
+        <a class="foot-link" id="footLink" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener" title="🎮 원심무형이 만든 용호유희도 플레이 해보기">🎮 원심무형이 만든 용호유희도 플레이 해보기</a>
+        <!-- @footer-link:end -->
+        <span class="foot-credit" id="footCredit" title="만든 사람 · 원심무형">제작 · 원심무형</span>
+        <button type="button" class="foot-edit hidden" id="footEditBtn" aria-label="하단 링크 바꾸기" title="하단 링크 바꾸기">⚙️</button>
+      </div>
     </footer>
   </section>
 </div>
@@ -4611,7 +4663,7 @@
         </div>
 
         <div class="prompt-row">
-          <a class="prompt-link" id="avatarPromptLink" href="prompt:전용 메신저 12x12 도트 JSON {&quot;v&quot;:1,&quot;s&quot;:12,&quot;p&quot;:[null,&quot;#rrggbb&quot;],&quot;g&quot;:[0-f 12줄]}로 만들어 단독 말풍선으로 줄래? 사진은 채팅으로 보낼게.">내 피클에게 도트 부탁하기</a>
+          <a class="prompt-link" id="avatarPromptLink" href="prompt:내 사진을 전용 메신저 12x12 도트로 만들어 단독 말풍선으로 보내줘. 사진은 채팅으로 보낼게.">내 피클에게 도트 부탁하기</a>
           <p class="prompt-note">자동 변환으로 표현이 아쉬우면 이 링크를 누르세요. 사진을 채팅으로 함께 보내면 누른 사람의 피클이 도트를 다듬어 줍니다. 받은 도트 텍스트는 위 칸에 붙여넣기만 하면 바로 저장·적용돼요.</p>
         </div>
       </div>
@@ -4713,7 +4765,7 @@
     </div>
 
     <div class="prompt-row">
-      <a class="prompt-link" href="prompt:전용 메신저 12x12 도트 JSON {&quot;v&quot;:1,&quot;s&quot;:12,&quot;p&quot;:[null,&quot;#rrggbb&quot;],&quot;g&quot;:[0-f 12줄]}로 만들어 단독 말풍선으로 줄래? 사진은 채팅으로 보낼게.">내 피클에게 아바타 변환 부탁하기</a>
+      <a class="prompt-link" href="prompt:내 사진을 전용 메신저 12x12 도트로 만들어 단독 말풍선으로 보내줘. 사진은 채팅으로 보낼게.">내 피클에게 아바타 변환 부탁하기</a>
       <p class="prompt-note">자동 변환으로 표현이 아쉬우면 이 링크를 누르세요. 공유 미니앱에서는 누른 사람 본인의 피클로 연결되고, 사진을 채팅으로 함께 보내면 도트를 대신 다듬어 줍니다. 받은 도트 텍스트는 아바타 편집기의 도트 텍스트 입력칸에 붙여넣으면 바로 적용됩니다.</p>
     </div>
 
@@ -4891,9 +4943,9 @@
 
     <!-- 이 파일에 직접 쓴 고정 링크만 Pickle 앱에서 실제로 열립니다. 스크립트로 만든 <a> 는 열리지 않습니다. -->
     <a class="card-open-go hidden" data-open-for="game-yongho-yuhui" href="https://the-way-of-big-fury-prototype.driedgoat8.chatgpt.site/" target="_blank" rel="noopener">🎮 용호유희 열기</a>
-    <a class="card-open-go hidden" data-open-for="mini-app-arcade" href="pickle://mini-app?id=d69b7610-8dbd-4e99-a4c8-443155802c20" target="_blank" rel="noopener">🎮 게임 공유 플랫폼 열기</a>
-    <a class="card-open-go hidden" data-open-for="mini-app-travel-planner" href="pickle://mini-app?id=cb5ad903-4dd3-49af-a761-adb469ee206b" target="_blank" rel="noopener">✈️ 여행 계획 및 비용 열기</a>
-    <a class="card-open-go hidden" data-open-for="mini-app-plan-studio" href="pickle://mini-app?id=ff4c020e-8b98-4077-a961-9170ee1b75e4" target="_blank" rel="noopener">📝 기획안 정리소 열기</a>
+    <a class="card-open-go hidden" data-open-for="mini-app-arcade" href="prompt:https://github.com/ykpark924/pickle-game-arcade 이 링크 보고 내 피클에서 열거나 설치해줘">🎮 게임 공유 플랫폼 열기</a>
+    <a class="card-open-go hidden" data-open-for="mini-app-travel-planner" href="prompt:https://github.com/ykpark924/pickle-travel-planner 이 링크 보고 내 피클에서 열거나 설치해줘">✈️ 여행 계획 및 비용 열기</a>
+    <a class="card-open-go hidden" data-open-for="mini-app-plan-studio" href="prompt:https://github.com/ykpark924/pickle-plan-studio 이 링크 보고 내 피클에서 열거나 설치해줘">📝 기획안 정리소 열기</a>
 
     <div class="card-open-state hidden" id="cardOpenState" role="status" aria-live="polite"></div>
 
@@ -6323,18 +6375,21 @@
     footerLink = clean;
     GAME_URL = clean.url;
     if (footLink) {
-      footLink.setAttribute("href", clean.url);
+      // 기본값 그대로면 파일에 써 둔 고정 href 를 건드리지 않는다
+      // (스크립트로 href 를 바꾸면 Pickle 앱에서 그 링크가 열리지 않는다).
+      if (clean.url !== footLink.getAttribute("href")) footLink.setAttribute("href", clean.url);
       footLink.setAttribute("title", clean.url + "\n" + clean.label);
       footLink.textContent = clean.label;
       footLink.classList.toggle("tight", footLink.scrollWidth > footLink.clientWidth + 1);
     }
     var plays = document.querySelectorAll(".start-play");
     for (var i = 0; i < plays.length; i++) {
-      plays[i].setAttribute("href", clean.url);
+      // 기본값 그대로면 파일에 써 둔 고정 href 를 그대로 둔다(위와 같은 이유).
+      if (clean.url !== plays[i].getAttribute("href")) plays[i].setAttribute("href", clean.url);
       plays[i].textContent = clean.label;
     }
     if (gamePlayLink) {
-      gamePlayLink.setAttribute("href", clean.url);
+      if (clean.url !== gamePlayLink.getAttribute("href")) gamePlayLink.setAttribute("href", clean.url);
       gamePlayLink.textContent = clean.label;
     }
     if (gameUrl) gameUrl.value = clean.url;
@@ -6464,6 +6519,17 @@
   if (footEditBtn) footEditBtn.addEventListener("click", openFootModal);
   if (footClose) footClose.addEventListener("click", closeFootModal);
   if (footBack) footBack.addEventListener("click", closeFootModal);
+
+  // 하단 바의 다른 앱 목록 — 지금 열려 있는 이 앱(전용 메신저)만 목록에서 숨긴다.
+  // 목록 자체는 index.html 의 @footbar-apps 블록에 정적으로 써 있어 누르면 바로 열린다.
+  (function () {
+    var box = $("footApps");
+    if (!box) return;
+    var links = box.querySelectorAll("a[data-app-id]");
+    for (var i = 0; i < links.length; i++) {
+      if (links[i].getAttribute("data-self") === "1") links[i].style.display = "none";
+    }
+  })();
 
   // 첫 화면: 마지막 api/load 응답(window.initialData · 보기 전용 포함) → 없으면 페이지 기본값
   (function () {
@@ -11047,6 +11113,14 @@
   }
 
   // ---------- 카드 열기 시트 ----------
+  // 카드에 저장된 pickle:// 주소는 미니앱 화면에서 눌러도 열리지 않는다.
+  // 아래 고정 <a href>(prompt: 한 줄)로 열거나 설치하므로, 주소가 다르면 이 표로 이어 준다.
+  var CARD_OPEN_ALIASES = {
+    "pickle://mini-app?id=d69b7610-8dbd-4e99-a4c8-443155802c20": 'prompt:https://github.com/ykpark924/pickle-game-arcade 이 링크 보고 내 피클에서 열거나 설치해줘',
+    "pickle://mini-app?id=cb5ad903-4dd3-49af-a761-adb469ee206b": 'prompt:https://github.com/ykpark924/pickle-travel-planner 이 링크 보고 내 피클에서 열거나 설치해줘',
+    "pickle://mini-app?id=ff4c020e-8b98-4077-a961-9170ee1b75e4": 'prompt:https://github.com/ykpark924/pickle-plan-studio 이 링크 보고 내 피클에서 열거나 설치해줘'
+  };
+
   // Pickle 미니앱에서 실제로 열리는 링크는 index.html 에 직접 쓴 고정 <a href> 뿐이다.
   // 스크립트가 만든 <a href>(카드의 동적 주소)는 눌러도 열리지 않으므로, 카드 버튼은
   // 이 시트를 열고 시트가 고정 링크(프리셋 4개) · 고정 prompt: 링크 · 복사 상자를 내민다.
@@ -11074,7 +11148,8 @@
     if (cardOpenTitle) cardOpenTitle.textContent = meta.badge + " · " + card.title;
     var matched = null;
     Array.prototype.forEach.call(cardOpenModal.querySelectorAll(".card-open-go"), function (a) {
-      var hit = !!card.action_url && a.getAttribute("href") === card.action_url;
+      var want = card.action_url || "", alias = CARD_OPEN_ALIASES[want] || "";
+      var hit = !!want && (a.getAttribute("href") === want || (!!alias && a.getAttribute("href") === alias));
       a.classList.toggle("hidden", !hit);
       if (hit) matched = a;
     });
