@@ -87,7 +87,7 @@ https://github.com/ykpark924/pickle-private-messenger 공개 저장소(로그인
 | --- | --- |
 | `index.html` | 미니앱 화면 전체(마크업·CSS·JS 한 파일). 방 목록, 대화, 12×12 도트 아바타, `📎 앱 카드` 시트, 방 꾸미기, 단체방 넓은 맵, 하단 링크, `📲 앱 설치` 시트, `📢 공지 · 업데이트 내역` 창과 `RELEASES` 공지 목록 |
 | `app.py` | Flask 백엔드. `api/load`, `api/state`, `api/rooms/*`(`create`·`join`·`reissue`·`delete`·`forget`), `api/send`, `api/new_messages`, `api/room/background`(+`/image`), `api/footer-link`, `api/bundle` … |
-| `dev_app_list.py` | 하단 개발자 앱 목록 — 자동 생성 파일입니다. 공용 목록을 `tools/sync_dev_app_list.py --sync` 로 내려 받아 만듭니다 |
+| `dev_app_list.py` | `📲 앱 설치` 창의 '만든 사람의 다른 앱' 목록 — 자동 생성 파일입니다. 공용 목록을 `tools/sync_dev_app_list.py --sync` 로 내려 받아 만듭니다 (하단 바는 예전처럼 한 줄 링크 하나입니다) |
 | `bundle_source.py` | `index.html`·`dev_app_list.py`·`assets/` 사본(base64+zlib). **자동 생성 파일이며 손으로 고치지 않습니다.** 백엔드 폴더에는 `.py` 만 배포되므로 `api/bundle`(설치 파일 .zip)이 페이지 원본을 이 사본에서 꺼냅니다 |
 | `assets/prison_topview_v03.webp` | 방 배경(용쟁호투 5-4 감옥 탑뷰) |
 | `assets/prison_gate_v03.png` | 방 소품(철문) 그림 |
