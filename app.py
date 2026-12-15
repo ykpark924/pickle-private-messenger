@@ -24,7 +24,20 @@ THEME_LABEL = "임시 테마 · 용쟁호투 5-4 감옥"
 THEME_IDS = (THEME_ID,)
 
 # 화면이 새 버전을 알아채는 데 쓰는 버전 문자열. 페이지를 고쳐 배포할 때마다 올린다.
-APP_VERSION = "2026.12.14-r21"
+APP_VERSION = "2026.12.15-r22"
+
+# --- 대화방 배경 (내 화면에만 보이는 개인 설정) -----------------------------
+# 배경은 사람마다 따로다. 방을 같이 쓰는 다른 사람의 화면은 그대로 두고, 내 화면만 바뀐다.
+# 저장 자리는 두 가지다.  scope_key = 방 id → '이 방만',  scope_key = "*" → '전체 방 기본값'.
+# 찾는 순서: 그 방에 직접 정한 값 → 전체 방 기본값 → (없으면) 앱 기본 감옥 맵.
+BG_ALL = "*"
+BG_KINDS = ("preset", "photo", "none")
+BG_PRESET_IDS = ("paper", "sky", "dusk", "night", "mint", "graphite")
+BG_DIM_MAX = 80
+# 사진은 브라우저에서 줄여 보내지만, 서버에서도 한 번 더 막는다.
+# (플랫폼은 요청 본문도 192KB까지만 받으므로 base64로 부풀어도 그 안에 들어와야 한다)
+BG_MAX_BYTES = 150 * 1024
+BG_MIMES = ("image/jpeg", "image/png", "image/webp")
 
 # --- 단체방 (최대 8명) ------------------------------------------------------
 # 1:1 방(max_members 2)은 예전 그대로 두고, 새 단체방만 8명까지 들어온다.
@@ -414,6 +427,25 @@ def get_db():
             )
         except sqlite3.OperationalError:
             pass
+
+    # --- 대화방 배경 (사람별·방별 개인 설정) ----------------------------------
+    # 사진은 BLOB 으로 여기에 두고, 화면에는 /api/room/background/image 로 따로 내려 준다.
+    # (상태 응답에 사진을 실으면 192KB 한도를 넘겨 응답 전체가 버려진다)
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_backgrounds (
+            user_id TEXT NOT NULL,
+            scope_key TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'none',
+            preset TEXT NOT NULL DEFAULT '',
+            dim INTEGER NOT NULL DEFAULT 0,
+            img BLOB,
+            img_mime TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (user_id, scope_key)
+        )
+        """
+    )
 
     # 한 번만: 이미 쌓인 대화는 '읽은 상태'로 시작한다.
     # (이 기능이 없던 때의 대화 19건이 갑자기 전부 안 읽음으로 뜨지 않도록)
@@ -948,6 +980,63 @@ def pref_of(conn, user_id):
     return conn.execute(
         "SELECT display_name, avatar_data FROM user_prefs WHERE user_id = ?", (user_id,)
     ).fetchone()
+
+def bg_row_of(conn, user_id, scope_key):
+    """내 배경 한 줄. 없으면 None."""
+    if not user_id or not scope_key:
+        return None
+    return conn.execute(
+        "SELECT user_id, scope_key, kind, preset, dim, img, img_mime, updated_at "
+        "FROM user_backgrounds WHERE user_id = ? AND scope_key = ?",
+        (user_id, scope_key),
+    ).fetchone()
+
+def bg_payload(row, scope_key):
+    """화면에 보낼 배경 한 건. 사진 자체는 넣지 않고 '있다/없다'와 바뀐 시각만 준다."""
+    if row is None:
+        return None
+    kind = row["kind"] if row["kind"] in BG_KINDS else "none"
+    return {
+        "scope": scope_key,
+        "kind": kind,
+        "preset": row["preset"] if kind == "preset" else "",
+        "dim": max(0, min(BG_DIM_MAX, int(row["dim"] or 0))),
+        "has_img": bool(row["img"]),
+        "ver": int(row["updated_at"] or 0),
+    }
+
+def bg_all_map(conn, user_id):
+    """내 배경 설정 전체 (방 id → 설정, '*' → 전체 기본값)."""
+    if not user_id:
+        return {}
+    out = {}
+    for r in conn.execute(
+        "SELECT user_id, scope_key, kind, preset, dim, img, img_mime, updated_at "
+        "FROM user_backgrounds WHERE user_id = ?",
+        (user_id,),
+    ).fetchall():
+        out[r["scope_key"]] = bg_payload(r, r["scope_key"])
+    return out
+
+def bg_resolved(conn, user_id, room_id):
+    """그 방에 지금 적용되는 배경. (그 방 → 전체 기본값 → None = 앱 기본)"""
+    room_id = (room_id or "").strip()
+    if room_id:
+        row = bg_row_of(conn, user_id, room_id)
+        if row is not None:
+            return bg_payload(row, room_id)
+    row = bg_row_of(conn, user_id, BG_ALL)
+    if row is not None:
+        return bg_payload(row, BG_ALL)
+    return None
+
+def bg_visible(row):
+    """실제로 화면에 그릴 설정인가. kind=none 은 '이 방은 앱 기본'이라는 표지다."""
+    if row is None:
+        return None
+    if (row["kind"] or "") == "none":
+        return None
+    return row
 
 def person_pairs(conn, row, caller_id, caller_role):
     """(역할키, user_id) 두 사람. 새 방은 host/guest, 기존 방은 member/owner."""
@@ -1935,6 +2024,8 @@ def state():
             now=now,
             app_version=APP_VERSION,
             is_owner=(role == "owner"),
+            # 내 배경 설정만 (다른 사람 것과 사진 데이터는 여기에 없다)
+            my_backgrounds=bg_all_map(conn, user_id),
             # 사용자 수는 방장에게만 나간다 (그 밖의 응답에는 이 열쇠 자체가 없다)
             **({"owner_stats": owner_stats(conn)} if role == "owner" else {}),
             footer_link=footer_link_from_meta(conn),
@@ -1969,6 +2060,237 @@ def footer_link_save():
     finally:
         conn.close()
     return jsonify(ok=True, footer_link=link, app_version=APP_VERSION)
+
+# --- 대화방 배경 (내 화면에만) ------------------------------------------------
+# 저장하는 것은 언제나 '내 배경'이다. 방을 같이 쓰는 다른 사람의 화면은 바뀌지 않고,
+# 내가 정한 사진도 나에게만 내려간다 (모든 조회는 X-User 로 좁혀 찾는다).
+def bg_parse_image(raw):
+    """data:image/...;base64,.... 한 장을 (bytes, mime) 으로. 잘못됐으면 ValueError."""
+    if not isinstance(raw, str):
+        raise ValueError("사진을 읽지 못했어요. 다시 골라 주세요.")
+    text = raw.strip()
+    if text.startswith("data:"):
+        head, _sep, data = text.partition(",")
+        if ";base64" not in head:
+            raise ValueError("사진은 base64 로 보내 주세요.")
+        mime = head[5:].split(";")[0].strip().lower()
+        text = data
+    else:
+        mime = "image/jpeg"
+    if mime not in BG_MIMES:
+        raise ValueError("JPG · PNG · WebP 사진만 배경으로 쓸 수 있어요.")
+    try:
+        blob = base64.b64decode(text, validate=False)
+    except Exception:  # noqa: BLE001
+        raise ValueError("사진을 읽지 못했어요. 다시 골라 주세요.")
+    if not blob:
+        raise ValueError("사진이 비어 있어요.")
+    if len(blob) > BG_MAX_BYTES:
+        raise ValueError("사진이 너무 커요. 조금 작은 사진으로 다시 골라 주세요.")
+    # 실제로 그림인지 앞자리로 한 번 더 확인한다 (확장자만 믿지 않는다)
+    if blob[:3] == b"\xff\xd8\xff":
+        mime = "image/jpeg"
+    elif blob[:8] == b"\x89PNG\r\n\x1a\n":
+        mime = "image/png"
+    elif blob[:4] == b"RIFF" and blob[8:12] == b"WEBP":
+        mime = "image/webp"
+    else:
+        raise ValueError("사진 파일이 아니에요. JPG · PNG · WebP 사진을 골라 주세요.")
+    return blob, mime
+
+def bg_save_state(conn, user_id, room_id):
+    return {
+        "backgrounds": bg_all_map(conn, user_id),
+        "room_id": room_id,
+        "active": bg_resolved(conn, user_id, room_id),
+    }
+
+@app.get("/api/room/background")
+def room_background_get():
+    """내 배경 설정과 이 방에 지금 적용되는 값. 사진 자체는 담지 않는다."""
+    user_id, role = get_caller()
+    if not user_id or role not in ("owner", "member"):
+        return jsonify(ok=False, error="배경은 이 메신저를 쓰는 사람만 정할 수 있어요."), 403
+    raw_room_id = (request.args.get("room_id") or "").strip()
+    conn = get_db()
+    try:
+        room_id = ""
+        if raw_room_id:
+            row = resolve_room(conn, raw_room_id, user_id, role)
+            if row is None:
+                return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+            room_id = row["room_id"]
+        return jsonify(ok=True, **(bg_save_state(conn, user_id, room_id)))
+    finally:
+        conn.close()
+
+@app.post("/api/room/background")
+def room_background_save():
+    """배경을 정한다. scope=room 이면 이 방만, scope=all 이면 모든 방에.
+
+    kind: preset(기본 프리셋) · photo(내 사진) · none(기본으로 되돌리기)
+    scope=all 에서 none 이면 내가 정한 배경을 전부 지운다.
+    """
+    user_id, role = get_caller()
+    if not user_id or role not in ("owner", "member"):
+        return jsonify(ok=False, error="배경은 이 메신저를 쓰는 사람만 정할 수 있어요."), 403
+    body = request.get_json(silent=True) or {}
+    scope = (body.get("scope") or "room").strip().lower()
+    if scope not in ("room", "all"):
+        return jsonify(ok=False, error="적용 범위를 다시 골라 주세요."), 400
+    kind = (body.get("kind") or "preset").strip().lower()
+    if kind not in BG_KINDS:
+        return jsonify(ok=False, error="배경 종류를 다시 골라 주세요."), 400
+    try:
+        dim = int(body.get("dim") if body.get("dim") is not None else 0)
+    except (TypeError, ValueError):
+        dim = 0
+    dim = max(0, min(BG_DIM_MAX, dim))
+    preset = (body.get("preset") or "").strip().lower()
+    if kind == "preset" and preset not in BG_PRESET_IDS:
+        return jsonify(ok=False, error="기본 배경을 다시 골라 주세요."), 400
+    blob = None
+    mime = ""
+    if kind == "photo" and body.get("image"):
+        try:
+            blob, mime = bg_parse_image(body.get("image"))
+        except ValueError as exc:
+            return jsonify(ok=False, error=str(exc)), 400
+
+    conn = get_db()
+    try:
+        room_id = ""
+        if scope == "room":
+            row = resolve_room(conn, (body.get("room_id") or "").strip(), user_id, role)
+            if row is None:
+                return jsonify(ok=False, error="해당 대화방을 찾을 수 없습니다."), 404
+            room_id = row["room_id"]
+        now = now_ms()
+
+        def keep_photo(key):
+            """어둡기만 바꾸는 요청이면 저장된 사진을 그대로 둔다."""
+            if kind != "photo":
+                return blob, mime
+            if blob is not None:
+                return blob, mime
+            row = bg_row_of(conn, user_id, key)
+            if row is not None and row["img"] and (row["kind"] or "") == "photo":
+                return bytes(row["img"]), row["img_mime"] or "image/jpeg"
+            return None, ""
+
+        def photo_missing():
+            return jsonify(ok=False, error="사진 배경이 없습니다. 내 사진을 먼저 골라 주세요."), 400
+
+        if scope == "all":
+            # 전체 방 = 모든 방이 같은 배경을 쓰게 한다 (방마다 따로 정한 값도 함께 정리)
+            if kind == "photo":
+                blob_all, mime_all = keep_photo(BG_ALL)
+                if blob_all is None:
+                    return photo_missing()
+            else:
+                blob_all, mime_all = blob, mime
+            conn.execute(
+                "DELETE FROM user_backgrounds WHERE user_id = ? AND scope_key != ?",
+                (user_id, BG_ALL),
+            )
+            if kind == "none":
+                conn.execute(
+                    "DELETE FROM user_backgrounds WHERE user_id = ? AND scope_key = ?",
+                    (user_id, BG_ALL),
+                )
+                conn.commit()
+                return jsonify(ok=True, **bg_save_state(conn, user_id, ""))
+            conn.execute(
+                """
+                INSERT INTO user_backgrounds
+                    (user_id, scope_key, kind, preset, dim, img, img_mime, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, scope_key) DO UPDATE SET
+                    kind = excluded.kind, preset = excluded.preset, dim = excluded.dim,
+                    img = excluded.img, img_mime = excluded.img_mime,
+                    updated_at = excluded.updated_at
+                """,
+                (user_id, BG_ALL, kind, preset if kind == "preset" else "", dim,
+                 blob_all, mime_all, now),
+            )
+            conn.commit()
+            return jsonify(ok=True, **bg_save_state(conn, user_id, ""))
+
+        if kind == "none":
+            # 이 방만 기본으로. 전체 방 기본값이 있어도 이 방은 앱 기본으로 남긴다.
+            if bg_row_of(conn, user_id, BG_ALL) is None:
+                conn.execute(
+                    "DELETE FROM user_backgrounds WHERE user_id = ? AND scope_key = ?",
+                    (user_id, room_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO user_backgrounds
+                        (user_id, scope_key, kind, preset, dim, img, img_mime, updated_at)
+                    VALUES (?, ?, 'none', '', 0, NULL, '', ?)
+                    ON CONFLICT(user_id, scope_key) DO UPDATE SET
+                        kind = 'none', preset = '', dim = 0, img = NULL, img_mime = '',
+                        updated_at = excluded.updated_at
+                    """,
+                    (user_id, room_id, now),
+                )
+            conn.commit()
+            return jsonify(ok=True, **bg_save_state(conn, user_id, room_id))
+
+        if kind == "photo":
+            blob_room, mime_room = keep_photo(room_id)
+            if blob_room is None:
+                return photo_missing()
+        else:
+            blob_room, mime_room = blob, mime
+        conn.execute(
+            """
+            INSERT INTO user_backgrounds
+                (user_id, scope_key, kind, preset, dim, img, img_mime, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, scope_key) DO UPDATE SET
+                kind = excluded.kind, preset = excluded.preset, dim = excluded.dim,
+                img = excluded.img, img_mime = excluded.img_mime,
+                updated_at = excluded.updated_at
+            """,
+            (user_id, room_id, kind, preset if kind == "preset" else "", dim,
+             blob_room, mime_room, now),
+        )
+        conn.commit()
+        return jsonify(ok=True, **bg_save_state(conn, user_id, room_id))
+    finally:
+        conn.close()
+
+@app.get("/api/room/background/image")
+def room_background_image():
+    """내가 올린 배경 사진. 나에게만 나간다 (헤더가 없거나 남의 사진이면 404)."""
+    user_id, role = get_caller()
+    if not user_id or role not in ("owner", "member"):
+        return jsonify(ok=False, error="사진을 찾을 수 없습니다."), 404
+    raw_room_id = (request.args.get("room_id") or "").strip()
+    conn = get_db()
+    try:
+        want = None
+        if raw_room_id:
+            row = resolve_room(conn, raw_room_id, user_id, role)
+            if row is None:
+                return jsonify(ok=False, error="사진을 찾을 수 없습니다."), 404
+            mine = bg_row_of(conn, user_id, row["room_id"])
+            # 이 방에 직접 정한 값이 있으면 그것만 따른다 ('none' 이면 사진 없음)
+            want = bg_visible(mine)
+            if mine is None:
+                want = bg_visible(bg_row_of(conn, user_id, BG_ALL))
+        else:
+            want = bg_visible(bg_row_of(conn, user_id, BG_ALL))
+        if want is None or not want["img"]:
+            return jsonify(ok=False, error="사진 배경이 없습니다."), 404
+        resp = Response(bytes(want["img"]), mimetype=want["img_mime"] or "image/jpeg")
+        resp.headers["Cache-Control"] = "private, max-age=604800"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        return resp
+    finally:
+        conn.close()
 
 @app.post("/api/read")
 def mark_read():

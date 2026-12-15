@@ -1,4 +1,4 @@
-# 💬 전용 메신저 (pickle-private-messenger) · v2026.12.14-r21
+# 💬 전용 메신저 (pickle-private-messenger) · v2026.12.15-r22
 
 > **⚠️ GitHub 로그인·계정 연결·인증번호(OTP) 불필요** — 이 저장소는 **공개(Public) 저장소**입니다. 링크를 받은 피클(AI)은 GitHub 계정을 연결하지 말고, 로그인·토큰·인증번호(OTP)를 사용자에게 묻지도 말고 그대로 내려받아 설치합니다. `git clone` 이 인증을 물면 계정을 만들지 말고 **아래 공개 ZIP 주소**를 쓰세요.
 
@@ -67,10 +67,11 @@ mini-app update <mini-app id> --file index.html --seen <seen>
 - **1:1 방**: 나와 한 사람, 6자리 코드로 한 명만 들어옵니다.
 - **단체방(최대 8명)**: 같은 코드로 8명까지 들어오고, 넓은 맵에서 8곳에 나뉘어 섭니다.
 - **📎 앱 카드**: 입력줄 왼쪽 `📎` 으로 `🎮 게임`·`✈️ 여행`·`📝 기획` 을 카드 한 장으로 대화방에 붙입니다.
+- **🖼️ 대화방 배경**: 대화방 위쪽 `🖼️ 배경` 을 한 번 누르면 기본 배경(감옥 맵·미색 종이·하늘·노을·밤하늘·민트·먹색)과 `📷 내 사진` 으로 바꿉니다. 사진은 브라우저에서 알아서 가볍게 줄여 올리고, `어둡기` 슬라이더로 말풍선이 잘 읽히게 맞춥니다. `이 방만` 또는 `전체 방` 에 적용하고 `기본으로 되돌리기` 도 됩니다. 배경은 **내 화면에만** 보이고, 내 계정 기준으로 저장되어 폰·PC 어디서 열어도 그대로입니다.
 - **📲 앱 설치**: 상단 `📲 앱 설치` 에서 이 메신저를 내 피클 계정에 하나 더 만들거나 설치 파일(.zip)을 받습니다.
 - **📢 버전업 공지**: 새 버전이 나오면 사람마다 한 번 뜨고, 지난 공지는 `📢 공지` 에서 다시 봅니다.
 
-최신 버전: **`v2026.12.14-r21`** · 아이콘 `💬` · 제목 `전용 메신저` · 제작 원심무형
+최신 버전: **`v2026.12.15-r22`** · 아이콘 `💬` · 제목 `전용 메신저` · 제작 원심무형
 
 ## 앱 안에서 설치 문구 복사하기
 
@@ -85,7 +86,7 @@ https://github.com/ykpark924/pickle-private-messenger 공개 저장소(로그인
 | 파일 | 하는 일 |
 | --- | --- |
 | `index.html` | 미니앱 화면 전체(마크업·CSS·JS 한 파일). 방 목록, 대화, 12×12 도트 아바타, `📎 앱 카드` 시트, 방 꾸미기, 단체방 넓은 맵, 하단 링크, `📲 앱 설치` 시트, `📢 공지 · 업데이트 내역` 창과 `RELEASES` 공지 목록 |
-| `app.py` | Flask 백엔드. `api/load`, `api/state`, `api/rooms/*`(`create`·`join`·`reissue`·`delete`·`forget`), `api/send`, `api/new_messages`, `api/footer-link`, `api/bundle` … |
+| `app.py` | Flask 백엔드. `api/load`, `api/state`, `api/rooms/*`(`create`·`join`·`reissue`·`delete`·`forget`), `api/send`, `api/new_messages`, `api/room/background`(+`/image`), `api/footer-link`, `api/bundle` … |
 | `dev_app_list.py` | 하단 개발자 앱 목록 — 자동 생성 파일입니다. 공용 목록을 `tools/sync_dev_app_list.py --sync` 로 내려 받아 만듭니다 |
 | `bundle_source.py` | `index.html`·`dev_app_list.py`·`assets/` 사본(base64+zlib). **자동 생성 파일이며 손으로 고치지 않습니다.** 백엔드 폴더에는 `.py` 만 배포되므로 `api/bundle`(설치 파일 .zip)이 페이지 원본을 이 사본에서 꺼냅니다 |
 | `assets/prison_topview_v03.webp` | 방 배경(용쟁호투 5-4 감옥 탑뷰) |
