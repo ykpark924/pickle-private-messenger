@@ -9,13 +9,11 @@
 .topbar-more{display:contents;}
 .topbar-more-btn{display:none;}
 .topbar-more .tb-ico{display:inline-flex;align-items:center;justify-content:center;}
-.users-badge .ub-ico{margin-right:2px;}
 @media (max-width:999px){
 .topbar{position:relative;gap:5px;padding:6px 8px;}
 .room-pick{flex:0 1 auto;max-width:62vw;min-width:120px;gap:5px;padding:3px 7px 3px 3px;}
 .topbar-actions{gap:3px;}
 .topbar-more-btn{display:inline-flex;align-items:center;justify-content:center;min-width:28px;padding:5px 7px;font-size:15px;line-height:1;}
-.users-badge .ub-word,.users-badge .ub-unit{display:none;}
 .topbar-more{position:absolute;top:calc(100% + 3px);right:6px;z-index:140;display:none;flex-direction:column;align-items:stretch;gap:5px;min-width:172px;padding:7px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:0 16px 38px rgba(0,0,0,0.32);}
 .topbar-more.open{display:flex;}
 .topbar-more .btn-pill,.topbar-more .game-btn,.topbar-more .update-badge{display:flex;align-items:center;justify-content:flex-start;gap:7px;width:100%;min-height:38px;padding:0 11px;border-radius:10px;font-size:13px;font-weight:800;text-align:left;}
@@ -53,7 +51,7 @@
 <span class="build-btn-ico" aria-hidden="true">📲</span><span class="build-btn-label">앱 설치</span>
 </button>
 <button type="button" class="btn-pill icon-only" id="bgBtn" title="대화방 배경 · 내 화면에만 바뀝니다" aria-label="대화방 배경">🖼️ 배경</button>
-<span class="users-badge hidden" id="usersBadge" title="이 메신저를 함께 쓰는 사람 수"><span class="ub-ico" aria-hidden="true">👥</span><span class="ub-word">사용자</span><span class="ub-num">1</span><span class="ub-unit">명</span></span>
+<span class="users-badge hidden" id="usersBadge" title="함께 쓰는 사람 수">1명</span>
 <button type="button" class="btn-pill muted icon-only" id="refreshBtn" title="새로고침" aria-label="새로고침">↻</button>
 <button type="button" class="btn-pill icon-only topbar-more-btn" id="moreBtn" title="더보기" aria-label="더보기 메뉴" aria-expanded="false">⋯</button>
 </div>
@@ -1978,10 +1976,8 @@ if (total <= 0) {
 usersBadge.classList.add("hidden");
 return;
 }
-usersBadge.innerHTML = '<span class="ub-ico" aria-hidden="true">👥</span>' +
-'<span class="ub-word">사용자</span><span class="ub-num">' + total + '</span><span class="ub-unit">명</span>';
-usersBadge.title = "이 메신저를 본인 포함 " + total + "명이 쓰고 있어요" +
-(others > 0 ? " (나 말고 " + others + "명)" : "");
+usersBadge.textContent = total + "명";
+usersBadge.title = "본인 포함 " + total + "명";
 usersBadge.classList.remove("hidden");
 }
 function applyOwnerStats(raw, isOwner) {
